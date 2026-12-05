@@ -7,6 +7,10 @@
    to opencode-enabled. Byte-identical to the old form on hosts without
    llama_swap_models. #}
 {% set opencode_models = (llama_swap_models | default(target_models)) | selectattr('opencode_enabled', 'equalto', true) | list %}
+{# opencode-squad (opencode_squad_managed): the plugin (@latest, like the others) joins `plugins`. Nothing else is rendered here: the roster and the
+   routing rules live in squad.json and model_data.json, and the lead (`build`) keeps its default permissions. #}
+{% set squad_on = (opencode_squad_managed | default(false)) | bool %}
+{% set plugin_list = opencode_plugins + ([opencode_squad_package ~ '@latest'] if squad_on else []) %}
 {
   "$schema": "https://opencode.ai/config.json",
 {% if opencode_pin_version | default(true) | bool %}
@@ -22,7 +26,7 @@
 {% endfor %}
   ],
   "plugins": [
-{% for plugin in opencode_plugins %}
+{% for plugin in plugin_list %}
     "{{ plugin }}"{{ "," if not loop.last }}
 {% endfor %}
   ],

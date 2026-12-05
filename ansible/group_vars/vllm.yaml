@@ -82,6 +82,36 @@ opencode_default_model: "desktop/qwen3.8-27b-swift-text"
 opencode_instructions:
   - "~/.config/opencode/tool-use-rules.md"
 
+# opencode-squad roster (rendered only where host_vars sets opencode_squad_managed: true). `model` is `provider/model-id`
+# from the catalog, `variant` one of that model's variants (`max` is refused: opencode_squad_denied_variants). One variant per
+# model and role. A worker on the lead's provider must be the lead's own model (a different one would unload the lead). `info`
+# is the routing rule the lead treats as binding; the plugin prefixes "Owner rule:" itself and the role adds the agent names.
+opencode_squad_roster:
+  grunts:
+    - model: "{{ opencode_default_model }}"
+      variant: "xhigh"
+      info: >-
+        The default for everything else: puzzles and constraint problems, simple servers and scripts, single-file edits,
+        configuration, quick checks, anything that a run of the code can verify. Same model as you, fast. If its result
+        fails a check, THEN escalate to the strong grunt.
+    - model: "m5/deepseek-v4.1-flash-tp2"
+      variant: "high"
+      info: >-
+        Reserve for work your own model has failed at or is likely to get subtly wrong: concurrency, cancellation and
+        signal handling, multi-file debugging, compiler/runtime/build internals, long-running or large-scale work.
+        Stronger than you but 3-5x slower: never use it for puzzles, scripts or file edits that you can check by
+        running them, and never for anything quick.
+  drills:
+    - model: "m5/deepseek-v4.1-flash-tp2"
+      variant: "high"
+      info: >-
+        The drill (reviewer) on this model is only for reviewing the strong grunt's hard-work output; do not use it on
+        easy tasks.
+# your plan per provider, shown to the lead (billing): the local GPUs cost nothing per token
+opencode_squad_provider_notes:
+  desktop: "local GPU, no per-token cost"
+  m5: "local GPU, no per-token cost"
+
 # Active opencode plugins (the billion-context plugin is retired; its
 # config block no longer needs the VRAM arithmetic).
 opencode_plugins:

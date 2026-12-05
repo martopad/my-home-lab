@@ -27,6 +27,25 @@
     - config
     - opencode
 
+# opencode-squad (gate: opencode_squad_managed): roster and routing rules derived from
+# opencode_squad_roster and checked against the catalog (filter_plugins/opencode_squad.py). Used by
+# the plugin entry in opencode.jsonc.j2 and the two files deployed below.
+- name: Derive the squad (roster and routing rules) from the model catalog
+  ansible.builtin.set_fact:
+    opencode_squad: >-
+      {{ opencode_squad_roster
+         | opencode_squad(vllm_endpoints | default([]),
+                          (llama_swap_models | default(target_models)) | selectattr('opencode_enabled', 'equalto', true) | list,
+                          opencode_default_model, opencode_squad_local_provider, opencode_squad_denied_variants,
+                          opencode_squad_provider_notes) }}
+  when:
+    - (opencode_managed | default(false)) | bool
+    - opencode_squad_managed | bool
+  tags:
+    - config
+    - opencode
+    - opencode_squad
+
 - name: Deploy opencode configuration from template
   template:
     src: opencode.jsonc.j2
@@ -36,6 +55,70 @@
   tags:
     - config
     - opencode
+
+# opencode-squad files next to opencode.jsonc. squad.json is the roster the plugin reads (it rewrites it only on squad_patch
+# which the lead may call; while the squad is managed the playbook owns it, so an edit made that way is reset on the next run). model_data.json is shared with the
+# plugin, which rewrites it at startup (adds _meta, keeps hand-written fields): the playbook merges only its own fields and
+# writes the file only when the merge differs, so a run that changes nothing does not restart the service.
+- name: Deploy the opencode-squad roster
+  copy:
+    content: "{{ opencode_squad.roster | to_nice_json }}\n"
+    dest: "{{ ansible_user_dir }}/.config/opencode/squad.json"
+    mode: '0644'
+  when:
+    - (opencode_managed | default(false)) | bool
+    - opencode_squad_managed | bool
+  notify: Restart the opencode background service
+  tags:
+    - config
+    - opencode
+    - opencode_squad
+
+- name: Read the opencode-squad model_data.json
+  slurp:
+    src: "{{ ansible_user_dir }}/.config/opencode/model_data.json"
+  register: opencode_squad_model_data_file
+  failed_when: false
+  when:
+    - (opencode_managed | default(false)) | bool
+    - opencode_squad_managed | bool
+  tags:
+    - config
+    - opencode
+    - opencode_squad
+
+# a file that does not parse stops the run here (from_json): the plugin does not overwrite one either, fix or remove it
+- name: Merge the routing rules into the opencode-squad model_data.json
+  ansible.builtin.set_fact:
+    opencode_squad_model_data_current: >-
+      {{ (opencode_squad_model_data_file.content | b64decode | from_json)
+         if (opencode_squad_model_data_file.content is defined) else {} }}
+    opencode_squad_model_data_merged: >-
+      {{ ((opencode_squad_model_data_file.content | b64decode | from_json)
+          if (opencode_squad_model_data_file.content is defined) else {})
+         | opencode_squad_model_data(opencode_squad.model_data) }}
+  when:
+    - (opencode_managed | default(false)) | bool
+    - opencode_squad_managed | bool
+  tags:
+    - config
+    - opencode
+    - opencode_squad
+
+- name: Deploy the opencode-squad model_data.json
+  copy:
+    content: "{{ opencode_squad_model_data_merged | to_nice_json }}\n"
+    dest: "{{ ansible_user_dir }}/.config/opencode/model_data.json"
+    mode: '0644'
+  when:
+    - (opencode_managed | default(false)) | bool
+    - opencode_squad_managed | bool
+    - opencode_squad_model_data_merged != opencode_squad_model_data_current
+  notify: Restart the opencode background service
+  tags:
+    - config
+    - opencode
+    - opencode_squad
 
 # opencode-magic-context: the plugin itself is in opencode_plugins (rendered into opencode.jsonc); its config lives
 # in ~/.config/cortexkit/. The historian model/variant must exist in the catalog the opencode config renders.

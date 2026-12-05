@@ -39,3 +39,18 @@ opencode_magic_context_historian_variant: "historian"
 # then allow each of ours) into opencode.jsonc, which removes opencode's own hosted models from the catalog and the
 # model picker. false = leave all providers visible.
 opencode_restrict_providers: true
+
+# opencode-squad (github.com/GFN-CIS/opencode-squad, MIT): turns opencode's `build` agent into an orchestrator ("sarge") that
+# delegates to hidden per-model subagents, `grunt-<provider>-<model>` (edit, shell) and `drill-<provider>-<model>` (read-only
+# reviewer). Opt-in (host_vars: true on the box that runs the opencode client). The plugin itself is listed in `plugins` as
+# @latest, like the other plugins (opencode installs it from npm; updating it is the user's job, in opencode's plugin
+# manager). It adds nothing to `agents` or `permission`: `build` keeps its default permissions. The role deploys
+# ~/.config/opencode/squad.json (the roster) and merges the routing rules into model_data.json from opencode_squad_roster
+# (group_vars); logic and tests: filter_plugins/opencode_squad.py, tests/.
+# Trial record: lab/OPENCODE-FLEET-TRIAL-PLAN.md (Harbor, 2026-12-05).
+opencode_squad_managed: false
+opencode_squad_package: "@gfn-cis/opencode-squad"
+# provider key the local (target_models / llama_swap_models) catalog is rendered under in opencode.jsonc
+opencode_squad_local_provider: "desktop"
+# variants no roster entry may use: the DS41 "max" tier is never offered to the squad (the filter fails the run)
+opencode_squad_denied_variants: ["max"]
