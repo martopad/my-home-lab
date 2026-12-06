@@ -1,0 +1,122 @@
+---
+# USB4 STREAM layer (root-gated). See defaults/main.yaml for who owns what.
+# Order: deploy the two scripts + the opt-in drop-in -> verify the package-owned files -> unit enabled ->
+# functional gate (the unit ran on this kernel and published the layout).
+# The unit is deliberately never restarted from here: re-running setup-usb4stream-lab rewrites stream settings
+# and can disturb a running pair session. A change to a script or drop-in takes effect at the next boot/restart.
+
+- name: Deploy the stream layer scripts (the unit's ExecStart and the layout describer)
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/usr/local/sbin/{{ item }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - setup-usb4stream-lab
+    - usb4stream-describe
+  when:
+    - (ansible_user | default('prod')) == 'root'
+    - (strix_usb4stream_managed | default(false)) | bool
+
+- name: Deploy the "any kernel" drop-in (EXPERIMENT A) when asked
+  ansible.builtin.copy:
+    src: 15-experiment-734.conf
+    dest: /etc/systemd/system/usb4stream-lab.service.d/15-experiment-734.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd units (usb4stream)
+  when:
+    - (ansible_user | default('prod')) == 'root'
+    - (strix_usb4stream_managed | default(false)) | bool
+    - (strix_usb4stream_any_kernel | default(false)) | bool
+
+- name: Remove the "any kernel" drop-in when it is not wanted
+  ansible.builtin.file:
+    path: /etc/systemd/system/usb4stream-lab.service.d/15-experiment-734.conf
+    state: absent
+  notify: Reload systemd units (usb4stream)
+  when:
+    - (ansible_user | default('prod')) == 'root'
+    - (strix_usb4stream_managed | default(false)) | bool
+    - not (strix_usb4stream_any_kernel | default(false)) | bool
+
+# ---------------------------------------------------------------- verify what the package owns
+- name: Which usb4stream files are NOT owned by the strix-kernel package
+  ansible.builtin.shell: |
+    for f in {{ strix_usb4stream_package_paths }}; do
+      o=$(qfile -qC "$f" 2>/dev/null | head -1)
+      [ "$o" = "{{ strix_usb4stream_package }}" ] || echo "$f (owner: ${o:-none})"
+    done
+  register: strix_usb4stream_unowned
+  check_mode: false    # read-only
+  changed_when: strix_usb4stream_unowned.stdout | trim != ''
+  failed_when: false   # a miss shows as "changed" in a dry-run; it must not abort a root run
+  when:
+    - (ansible_user | default('prod')) == 'root'
+    - (strix_usb4stream_managed | default(false)) | bool
+
+- name: Which package-owned usb4stream files differ from what the package shipped
+  # qcheck compares against the package's recorded digests. Output is filtered to the paths above and to content
+  # differences (an mtime change alone, e.g. after a reinstall, is not drift).
+  ansible.builtin.shell: |
+    qcheck {{ strix_usb4stream_package }} 2>&1 | grep -E ': ({{ strix_usb4stream_package_paths | split | map('regex_escape') | join('|') }})$' | grep -v 'MTIME' || true
+  register: strix_usb4stream_modified
+  check_mode: false    # read-only
+  changed_when: strix_usb4stream_modified.stdout | trim != ''
+  failed_when: false
+  when:
+    - (ansible_user | default('prod')) == 'root'
+    - (strix_usb4stream_managed | default(false)) | bool
+
+# ---------------------------------------------------------------- unit state
+- name: usb4stream-lab.service is enabled
+  ansible.builtin.systemd_service:
+    name: usb4stream-lab.service
+    enabled: true
+  when:
+    - (ansible_user | default('prod')) == 'root'
+    - (strix_usb4stream_managed | default(false)) | bool
+
+- name: Is the unit expected to have run on this kernel
+  # On a lab kernel the packaged condition holds; elsewhere only with the any-kernel drop-in.
+  ansible.builtin.set_fact:
+    strix_usb4stream_expect_active: >-
+      {{ (ansible_kernel is search(strix_usb4stream_lab_kernel_pattern))
+         or (strix_usb4stream_any_kernel | default(false)) | bool }}
+  when:
+    - (ansible_user | default('prod')) == 'root'
+    - (strix_usb4stream_managed | default(false)) | bool
+
+- name: Read the unit state and the published layout
+  ansible.builtin.shell: |
+    echo "active=$(systemctl is-active usb4stream-lab.service)"
+    python3 - <<'PY'
+    import json, os
+    p = "{{ strix_usb4stream_layout }}"
+    if not os.path.exists(p):
+        print("layout=missing")
+    else:
+        d = json.load(open(p))
+        print("layout=ok version=%s streams=%d" % (d.get("version"), len([k for k in d if "/" in k])))
+    PY
+  register: strix_usb4stream_state
+  check_mode: false    # read-only
+  changed_when: false
+  when:
+    - (ansible_user | default('prod')) == 'root'
+    - (strix_usb4stream_managed | default(false)) | bool
+
+- name: The stream layer is up where it is supposed to be
+  ansible.builtin.assert:
+    that:
+      - "'active=active' in strix_usb4stream_state.stdout"
+      - "'layout=ok' in strix_usb4stream_state.stdout"
+      - "'streams=4' in strix_usb4stream_state.stdout"
+    fail_msg: "usb4stream layer not healthy on {{ ansible_kernel }}: {{ strix_usb4stream_state.stdout | trim }}"
+    success_msg: "usb4stream layer up on {{ ansible_kernel }}: {{ strix_usb4stream_state.stdout | trim | replace('\n', ' ') }}"
+  when:
+    - (ansible_user | default('prod')) == 'root'
+    - (strix_usb4stream_managed | default(false)) | bool
+    - strix_usb4stream_expect_active | bool

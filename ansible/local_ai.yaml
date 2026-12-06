@@ -90,6 +90,21 @@
   roles:
     - strix_kernel_policy
 
+# Root-gated play: the USB4 STREAM layer (strix_usb4stream role) behind /dev/tbstream0-3, which the DS41 pair
+# runs on. The sys-kernel/strix-kernel package owns the unit, the udev rule and the modprobe policy; this role
+# deploys the two scripts nothing owns (setup-usb4stream-lab with a local patch, usb4stream-describe), the opt-in
+# "any kernel" drop-in, and VERIFIES the package-owned files, the unit state and the published layout. The gate
+# comes from the hosts' host_vars; the CLI only carries the connection vars:
+#   ansible-playbook -i ../../site-config/inventory.yaml playbook.yaml \
+#     -l m5ai01,m5ai02 -e ansible_user=root \
+#     -e ansible_private_key_file=$ROOT_KEY --tags strix_usb4stream
+- name: USB4 STREAM layer (root)
+  hosts: vllm
+  become: false
+  roles:
+    - role: strix_usb4stream
+      tags: [strix_usb4stream]
+
 # Root-gated play: DS41 engine wiring (strix_ds41 role, root layer). Owns the machine-side files the pair needs
 # across reboots: the /dev/tbstream udev perms rule (/etc/udev/rules.d/, 0660:prod so the prod containers open the
 # stream devices) and the GRUB_DEFAULT pin to the lab kernel (/etc/default/grub + grub-mkconfig handler). The

@@ -1,0 +1,39 @@
+---
+# USB4 STREAM layer (root-gated, gate: strix_usb4stream_managed; tasks also need a root connection).
+#
+# The DS41 pair talks over /dev/tbstream0-3: the thunderbolt_stream driver's configfs channels, prepared at
+# boot by usb4stream-lab.service. Who owns what:
+#   sys-kernel/strix-kernel (overlay ebuild, pinned driver hyukudan/strix-halo-usb4-driver): the unit
+#     usb4stream-lab.service, usb4stream-describe-refresh.service, 90-usb4stream-describe.rules,
+#     usb4stream-dedicated.conf, check_kconfig.py, strix-lab/reviewed-kernel-dropin, and (postinst) the
+#     10-reviewed-kernel.conf drop-in pinning the unit to the installed lab release. This role only VERIFIES them.
+#   this role (files/ - nothing else owns them):
+#     /usr/local/sbin/setup-usb4stream-lab   the unit's ExecStart. Upstream tools/lab/setup-usb4stream-lab PLUS a
+#                                            local patch: skip a setting whose knob does not exist in the running
+#                                            driver (the in-tree 7.3.4 driver has no gpu_direct).
+#     /usr/local/sbin/usb4stream-describe    upstream tools/lab/usb4stream_describe.py, renamed.
+#     15-experiment-734.conf drop-in         EXPERIMENT A (2026-11-13): run the stream layer on any kernel, i.e.
+#                                            also on the distro 7.3.4 kernel. Opt-in (strix_usb4stream_any_kernel).
+# The two scripts carry SPDX GPL-2.0-only headers (upstream's license); keep them intact.
+
+strix_usb4stream_managed: false
+
+# Install the "any kernel" drop-in (clears the unit's lab-kernel ConditionKernelVersion). false = the layer is
+# prepared on the pinned lab kernel only (the packaged behaviour); the file is removed when this is false.
+strix_usb4stream_any_kernel: false
+
+# Package whose files the role verifies, and the paths it owns (qcheck output is filtered to these).
+strix_usb4stream_package: sys-kernel/strix-kernel
+strix_usb4stream_package_paths: >-
+  /etc/systemd/system/usb4stream-lab.service
+  /etc/systemd/system/usb4stream-describe-refresh.service
+  /etc/udev/rules.d/90-usb4stream-describe.rules
+  /etc/modprobe.d/usb4stream-dedicated.conf
+  /usr/local/sbin/check_kconfig.py
+  /usr/local/sbin/strix-lab/reviewed-kernel-dropin
+
+# A kernel release counts as a lab kernel when it contains this (keep in step with strix_kernel_policy's prefix).
+strix_usb4stream_lab_kernel_pattern: "strix-gpu-bosgame-"
+
+# Where the layer is published once the unit has run.
+strix_usb4stream_layout: /run/usb4stream-layout.json

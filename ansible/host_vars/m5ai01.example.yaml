@@ -155,6 +155,12 @@ usb4_rdma_tbv0_uuid: "00000000-0000-0000-0000-000000000000"
 # survives the box being powered off. Optional: wired_lan_uuid (fixed profile UUID).
 wired_lan_mac: "aa:bb:cc:00:00:01"
 
+# USB4 STREAM layer (strix_usb4stream role, root-gated): the /dev/tbstream channels the DS41 pair runs on.
+# The sys-kernel/strix-kernel package owns the unit and rules; the role owns the two helper scripts, the
+# optional any-kernel drop-in and the verification.
+strix_usb4stream_managed: true
+strix_usb4stream_any_kernel: false
+
 # DeepSeek-V4.1-Flash TP2 engine pairing (strix_ds41 role): this box is the rank0/orchestrator side. The prod
 # layer renders /home/prod/strix-ds41-swap.sh (the catalog entry's cmd_override); the root layer (separate play)
 # owns the udev perms rule + the GRUB_DEFAULT pin so a reboot keeps the pool on the lab kernel. Everything except
