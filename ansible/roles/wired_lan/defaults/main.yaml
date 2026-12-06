@@ -1,0 +1,36 @@
+---
+# Wired LAN uplink + Wake-on-LAN (root-gated, gate: wired_lan_managed).
+# Owns the NetworkManager profile of the box's Ethernet port: DHCP (reserve the
+# address for wired_lan_mac on the router, so the inventory address stays valid
+# while the box is powered off) and the Wake-on-LAN setting the NIC needs after
+# every boot (BIOS "Wake on LAN" alone is not enough: r8169 comes up with WoL off).
+# Gate off = role is inert. Invocation (root connection, CLI gate):
+#   ansible-playbook -i ../../site-config/inventory.yaml playbook.yaml \
+#     -l m5ai01,m5ai02 -e ansible_user=root \
+#     -e ansible_private_key_file=$ROOT_KEY \
+#     -e wired_lan_managed=true            # + -e wired_lan_wifi_off=true for Ethernet-only
+
+wired_lan_managed: false
+
+# MAC of the Ethernet port (REQUIRED in host_vars when managed). The profile is
+# bound by MAC, never by interface name, so kernel renames cannot detach it.
+# wired_lan_mac: "aa:bb:cc:dd:ee:ff"
+
+# Optional fixed profile UUID (keeps reruns and rebuilds byte-identical).
+wired_lan_uuid: ""
+
+# Profile id and the interface it is expected on (used for the checks only).
+wired_lan_name: eno1-lan
+wired_lan_netdev: eno1
+
+# Higher than NetworkManager's auto-generated "Wired connection N" (-999).
+wired_lan_priority: 10
+
+# NetworkManager wake-on-lan bitmask: 64 = magic packet (1 phy, 2 unicast, 4 multicast,
+# 8 broadcast, 16 arp, 64 magic, 0x8000 = ignore). Magic is what a WoL sender emits.
+wired_lan_wol: 64
+
+# Turn the Wi-Fi radio off (persists in /var/lib/NetworkManager/NetworkManager.state),
+# making the box Ethernet-only. Refuses unless the wired profile is up with an IPv4
+# address, so a mistake cannot cut the box off the network.
+wired_lan_wifi_off: false

@@ -149,6 +149,11 @@ llama_swap_routing:
 usb4_rdma_tbv0_ip: "198.51.100.1/24"
 usb4_rdma_tbv0_uuid: "00000000-0000-0000-0000-000000000000"
 
+# Wired LAN + Wake-on-LAN (wired_lan role, root-gated; CLI gate wired_lan_managed=true): the Ethernet
+# port's MAC. The profile binds by MAC; reserve this address on the router so the inventory address
+# survives the box being powered off. Optional: wired_lan_uuid (fixed profile UUID).
+wired_lan_mac: "aa:bb:cc:00:00:01"
+
 # DeepSeek-V4.1-Flash TP2 engine pairing (strix_ds41 role): this box is the rank0/orchestrator side. The prod
 # layer renders /home/prod/strix-ds41-swap.sh (the catalog entry's cmd_override); the root layer (separate play)
 # owns the udev perms rule + the GRUB_DEFAULT pin so a reboot keeps the pool on the lab kernel. Everything except

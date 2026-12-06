@@ -83,9 +83,9 @@ just had no persisted network to autoconnect to.
 
 ### Residue from diagnosis (intentionally kept / noted)
 
-- `m5direct` NM connections on `eno1` (static 203.0.113.2 / 203.0.113.3, desktop = 203.0.113.1):
-  a **wired management fallback** — plug a cable desktop→box and you get 10.99.0.x even
-  if Wi‑fi fails. Keep.
+- `m5direct` NM connection (static wired management fallback on `eno1`): it was only a
+  troubleshooting aid and was **removed** from m5ai02 on 2026‑12‑06 (m5ai01 never had one).
+  Wired access is now the normal `eno1-lan` DHCP profile (see the Ethernet/Wake‑on‑LAN migration).
 - `/etc/NetworkManager/conf.d/99-no-iwd.conf` was created during diagnosis (wrong section,
   silently ignored) and **removed** — no residue.
 - m5ai01's prod SSH keypair was regenerated (`/home/prod/.ssh/id_ed25519`; the original
@@ -120,7 +120,7 @@ ip -4: wlan0 UP 192.0.2.4/24   (m5ai01) · 192.0.2.64/24 (m5ai02)
 | AP credentials changed | `iwctl --passphrase <new-psk> station wlan0 connect <wifi-ssid>` (iwd re‑persists the new PSK). |
 | `wlan0` missing (driver not probed) | `modprobe mt7925e` (module exists in the strix kernels; verify with `ls /lib/modules/$(uname -r)/kernel/drivers/net/wireless/mediatek/`). |
 | Box unreachable, console available | The steps above run fine from a serial/USB console; no desktop link needed. |
-| Box unreachable, no console | Plug the desktop→box Ethernet cable, activate the `m5direct` connection (`nmcli con up m5direct`), and work over 10.99.0.x. |
+| Box unreachable, no console | Plug the box into the LAN by Ethernet: the `eno1-lan` profile (DHCP, autoconnect) brings it up on the LAN. If it is off, wake it with a Wake‑on‑LAN magic packet to the `eno1` MAC. |
 
 ## 6. Formalization (for the Ansible repo)
 
@@ -141,3 +141,19 @@ plugged in** — the stream layer can end up asymmetric (one side's `/dev/tbstre
 `in_hopid -1` / unopenable) and needs a re‑seat + `modprobe -r thunderbolt_stream` on
 **both** boxes + `setup-usb4stream-lab` re‑run on both. That recovery procedure is being
 written up separately in the pool runbook.
+
+## 7. Ethernet-only + Wake-on-LAN (2026-12-06)
+
+Both boxes moved from Wi‑Fi to Ethernet (`eno1`, r8169, 1 Gb/s) and Wi‑Fi is switched off
+(`nmcli radio wifi off`, persistent; the Wi‑Fi NM profile and the iwd known network are kept but
+set to no autoconnect, so going back is `nmcli radio wifi on` + autoconnect).
+
+- NetworkManager profile `eno1-lan` (MAC‑bound, DHCP, `wake-on-lan=64` = magic packet), owned by the
+  `wired_lan` role (root‑gated, `--tags wired_lan -e wired_lan_managed=true -e wired_lan_wifi_off=true`).
+- The BIOS "Wake on LAN" switch is not enough: r8169 comes up with WoL **off** until NM arms it.
+  `ethtool` is not installed on the boxes; the role reads the live flag with a small ioctl script.
+- Addresses are **DHCP reservations on the router** for the Ethernet MACs (a box that is powered off
+  for days must not lose its lease). The inventory addresses changed accordingly (the Wi‑Fi `.4`/`.64`
+  are gone).
+- Wake test (cold, Ethernet only): magic packet to the `eno1` MAC from a host on the same L2 segment
+  (UDP broadcast to port 9), box answers ping ~20–25 s later.

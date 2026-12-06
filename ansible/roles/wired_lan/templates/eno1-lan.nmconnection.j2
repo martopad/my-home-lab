@@ -1,0 +1,18 @@
+[connection]
+id={{ wired_lan_name }}
+{% if wired_lan_uuid %}uuid={{ wired_lan_uuid }}
+{% endif %}type=ethernet
+autoconnect-priority={{ wired_lan_priority }}
+
+[ethernet]
+mac-address={{ wired_lan_mac | upper }}
+wake-on-lan={{ wired_lan_wol }}
+
+[ipv4]
+method=auto
+
+[ipv6]
+addr-gen-mode=default
+method=auto
+
+[proxy]

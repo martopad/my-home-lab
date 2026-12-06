@@ -101,3 +101,20 @@
   become: false
   roles:
     - strix_ds41
+
+# Root-gated play: wired LAN uplink + Wake-on-LAN (wired_lan role). Owns the
+# NetworkManager profile of the Ethernet port (DHCP, MAC-bound, WoL magic
+# armed at every activation) and, with wired_lan_wifi_off=true, switches the
+# Wi-Fi radio off so the box is Ethernet-only. Reserve the address for the
+# port's MAC on the router: a powered-off box otherwise risks losing its lease.
+# Invocation (root connection, CLI gate):
+#   ansible-playbook -i ../../site-config/inventory.yaml playbook.yaml \
+#     -l m5ai01,m5ai02 -e ansible_user=root \
+#     -e ansible_private_key_file=$ROOT_KEY \
+#     -e wired_lan_managed=true [-e wired_lan_wifi_off=true] --tags wired_lan
+- name: Wired LAN + Wake-on-LAN (root)
+  hosts: vllm
+  become: false
+  roles:
+    - role: wired_lan
+      tags: [wired_lan]
