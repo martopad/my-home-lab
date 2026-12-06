@@ -58,8 +58,12 @@
 #     -l m5ai01,m5ai02 -e ansible_user=root \
 #     -e ansible_private_key_file=$ROOT_KEY \
 #     -e usb4_rdma_managed=true
-# Cutover window: stop the pair first (the role's first task refuses to
-# run while the engine containers are live on the touched host).
+# Cutover window: stop the pair first (the role refuses to run while the engine
+# containers are live on the touched host). The role also refuses on a Strix lab
+# kernel (usb4_rdma_allow_lab_kernel=false): strix_kernel_policy keeps the gufo module
+# out of those kernels, and the DS41 pair does not use ibverbs (it runs on the
+# /dev/tbstream USB4 STREAM channels). The role is only meaningful on a distro kernel.
+# Drift check (all plays, both passes, --check --diff): scripts/drift-check.sh
 - name: USB4 RDMA persistence (root)
   hosts: vllm
   become: false

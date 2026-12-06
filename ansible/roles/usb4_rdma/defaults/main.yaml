@@ -5,6 +5,11 @@
 
 usb4_rdma_managed: false
 
+# The gufo module is deliberately EXCLUDED from the Strix lab kernels (strix_kernel_policy).
+# On a lab kernel this role would try to rebuild and load it and fight that policy, so it
+# refuses there. Only the distro kernels run the gufo stack; set true to override knowingly.
+usb4_rdma_allow_lab_kernel: false
+
 # DKMS package (upstream hellas-ai/thunderbolt-ibverbs 0.4.0). The
 # source tree is cloned into /usr/src/<pkg>-<version>/ on first run
 # and kept; the kernel-adaptive variant step (files/ensure-dkms-variant.sh)

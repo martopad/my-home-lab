@@ -17,6 +17,18 @@
 # role in a maintenance window with the gufo-tp2 containers stopped
 # (the gate task refuses otherwise).
 
+- name: Refuse to run on a Strix lab kernel (strix_kernel_policy excludes the gufo module there)
+  ansible.builtin.assert:
+    that:
+      - not (ansible_kernel is search(strix_kernel_policy_release_prefix | default('strix-gpu-bosgame')))
+    fail_msg: >-
+      Running kernel {{ ansible_kernel }} is a Strix lab kernel: strix_kernel_policy keeps the gufo
+      module out of it, and this role would rebuild/load it. Boot a distro kernel first, or set
+      usb4_rdma_allow_lab_kernel=true if you really mean it.
+  when:
+    - (usb4_rdma_managed | default(false)) | bool
+    - not (usb4_rdma_allow_lab_kernel | default(false)) | bool
+
 - name: Refuse to run while TP2 containers are live on this host
   # The rail rebuild is disruptive: it drops the RDMA link the pair
   # is serving on. Rootless containers are prod's; a rootful `podman
@@ -24,6 +36,7 @@
   ansible.builtin.shell: |
     set -e
     [ -z "$(su - prod -c "podman ps -q --filter name=gufo-tp2 2>/dev/null" || true)" ]
+  check_mode: false   # read-only
   changed_when: false
   when: (usb4_rdma_managed | default(false)) | bool
 
@@ -73,6 +86,7 @@
     /usr/local/bin/ensure-dkms-variant.sh {{ usb4_rdma_pkgname }} {{ usb4_rdma_pkgversion }}
   environment:
     DRY_RUN: "{{ '1' if ansible_check_mode | default(false) else '' }}"
+  check_mode: false   # the script honours DRY_RUN itself (reports CHANGED, rewrites nothing)
   register: usb4_rdma_variant
   when: (usb4_rdma_managed | default(false)) | bool
 
@@ -155,6 +169,7 @@
     ls /usr/lib64/libibverbs/{{ usb4_rdma_provider_so }}
     ls /etc/libibverbs.d/{{ usb4_rdma_provider_driver }}
     echo PROVIDER-PRESENT
+  check_mode: false   # read-only
   changed_when: false
   when: (usb4_rdma_managed | default(false)) | bool
 
@@ -170,5 +185,6 @@
     fi
     ibv_devices
     rdma link show || true
+  check_mode: false   # read-only
   changed_when: false
   when: (usb4_rdma_managed | default(false)) | bool
