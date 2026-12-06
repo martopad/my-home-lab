@@ -53,10 +53,10 @@
       fi
     done
     echo "lab module trees clean"
+  check_mode: false   # read-only verification: dry-runs should exercise it
   changed_when: false
   when:
     - (strix_kernel_policy_managed | default(false)) | bool
-    - not ansible_check_mode | default(false)
 
 - name: Verify the gufo module is intact for the distro kernels
   # The DKMS module identifier is hyphenated (thunderbolt-ibverbs) but
@@ -87,10 +87,10 @@
       fi
     done
     echo "gufo distro-kernel check done"
+  check_mode: false   # read-only verification: dry-runs should exercise it
   changed_when: false
   when:
     - (strix_kernel_policy_managed | default(false)) | bool
-    - not ansible_check_mode | default(false)
 
 - name: Verify the lab initramfs embeds neither the .ko nor the load request
   # zstd-aware: a dracut image here = an early cpio (microcode) + a
@@ -98,38 +98,39 @@
   # the first archive, so the check must extract the zstd section.
   ansible.builtin.shell: |
     set -e
+    T=$(mktemp -d); trap 'rm -rf "$T"' EXIT   # scratch space, so check mode leaves nothing behind
     for img in /boot/initramfs-*{{ strix_kernel_policy_release_prefix }}*.img; do
       [ -e "$img" ] || continue
-      rm -f /tmp/.strix-ir-main.bin
+      rm -f $T/main.bin
       python3 -c "
       import sys
       data = open('$img', 'rb').read()
       i = data.find(b'\x28\xb5\x2f\xfd')
       if i >= 0:
-          open('/tmp/.strix-ir-main.bin', 'wb').write(data[i:])
+          open('$T/main.bin', 'wb').write(data[i:])
       else:
           print('note: no zstd section in $img')
       "
-      if [ -s /tmp/.strix-ir-main.bin ]; then
-        rm -rf /tmp/.strix-ir
-        mkdir -p /tmp/.strix-ir
-        zstdcat /tmp/.strix-ir-main.bin 2>/dev/null | (cd /tmp/.strix-ir && cpio -idm 2>/dev/null)
-        if find /tmp/.strix-ir -name "*thunderbolt*ibverbs*.ko*" 2>/dev/null | grep -q .; then
+      if [ -s $T/main.bin ]; then
+        rm -rf $T/ir
+        mkdir -p $T/ir
+        zstdcat $T/main.bin 2>/dev/null | (cd $T/ir && cpio -idm 2>/dev/null)
+        if find $T/ir -name "*thunderbolt*ibverbs*.ko*" 2>/dev/null | grep -q .; then
           echo "FAIL: $img embeds the gufo module"
           exit 1
         fi
         # (the modprobe.d PARAMS conf may be embedded too; it is inert
         # when the module is absent, so it is not a fail condition.)
-        if [ -e /tmp/.strix-ir/etc/modules-load.d/thunderbolt-ibverbs.conf ]; then
+        if [ -e $T/ir/etc/modules-load.d/thunderbolt-ibverbs.conf ]; then
           echo "FAIL: $img embeds the modules-load.d load request"
           exit 1
         fi
       fi
-      rm -rf /tmp/.strix-ir /tmp/.strix-ir-main.bin
+      rm -rf $T/ir $T/main.bin
       echo "clean: $img"
     done
     echo "lab initramfs clean"
+  check_mode: false   # read-only verification: dry-runs should exercise it
   changed_when: false
   when:
     - (strix_kernel_policy_managed | default(false)) | bool
-    - not ansible_check_mode | default(false)
