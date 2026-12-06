@@ -12,7 +12,7 @@ Host m5ai02
     IdentityFile ~/.ssh/keys/prod-m5ai02
     IdentitiesOnly yes
 
-# root access (system layer, usb4_rdma / strix_kernel_policy root plays): one key for both
+# root access (system layer, the root-gated plays such as strix_kernel_policy and wired_lan): one key for both
 Host m5ai01-root m5ai02-root
     User root
     IdentityFile ~/.ssh/keys/root.key

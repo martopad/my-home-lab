@@ -5,6 +5,9 @@
 > `experimental/gufo`, and the pair now runs the strix engine (`strix_kernel_policy`
 > role manages its kernel). Kept as a historical record. Addresses are documentation
 > placeholders; the real ones live in the private site-config.
+>
+> The `usb4_rdma` role (DKMS module, ibverbs provider, `tbv0` RoCE dummy) was removed from `main` on
+> 2026-12-06; its last version is in the history at `0d46fde`. References to it below are historical.
 
 Status (historical): LIVE from 2026-11-10 to 2026-11-18. This document is the operational record of
 the pooling experiment: what was built, what it measures, how to run/verify/
