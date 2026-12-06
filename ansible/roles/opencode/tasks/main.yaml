@@ -273,6 +273,7 @@
 - name: Check for the opencode sandbox image
   command: podman image exists localhost/opencode-sandbox:1
   register: opencode_pod_image
+  check_mode: false   # read-only probe; the build task below needs it to report a missing image in a dry-run
   changed_when: false
   failed_when: false
   when: (opencode_sandbox_managed | default(false)) | bool

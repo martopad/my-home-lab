@@ -60,9 +60,7 @@
     that: wired_lan_wol_state.stdout is search('current=[a-z]*g')
     fail_msg: "WoL is not armed on {{ wired_lan_netdev }}: {{ wired_lan_wol_state.stdout | default('') | trim }}"
     success_msg: "WoL armed on {{ wired_lan_netdev }}: {{ wired_lan_wol_state.stdout | default('') | trim }}"
-  when:
-    - (wired_lan_managed | default(false)) | bool
-    - not ansible_check_mode
+  when: (wired_lan_managed | default(false)) | bool
 
 # ---------------------------------------------------------------- Wi-Fi off (Ethernet-only)
 - name: The wired link must be up with an IPv4 address before Wi-Fi goes off

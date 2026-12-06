@@ -48,6 +48,7 @@
     getcap /usr/bin/newuidmap | grep -q "cap_setuid=ep"
     getcap /usr/bin/newgidmap | grep -q "cap_setgid=ep"
   become: true
+  check_mode: false   # read-only: dry-runs should exercise it
   changed_when: false
   when:
     - (system_base_managed | default(false)) | bool
