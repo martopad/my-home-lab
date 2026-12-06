@@ -16,6 +16,16 @@
         name: "{{ inventory_hostname }}"
         groups: [samba_targets]
       when: is_samba
+    - name: Get hosts where dhcpcd is the only network manager
+      add_host:
+        name: "{{ inventory_hostname }}"
+        groups: [dhcpcd_targets]
+      when: network_via_dhcpcd | default(false)
+
+- hosts: [dhcpcd_targets]
+  roles:
+    - role: configure_network
+  remote_user: root
 
 - hosts: [bcachefs_targets]
   roles:
