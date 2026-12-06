@@ -144,12 +144,6 @@ llama_swap_routing:
       - "deepseek-v4.1-flash-tp2"
       # gufo fallback DROPPED 2026-11-18 (the m5 pool routes only the 2-node model; see the DROPPED note in the catalog above).
 
-# USB4 RDMA persistence (usb4_rdma role, root-gated): this host's
-# side of the TB3 cable. tbv0 carries the RoCE address
-# (198.51.100.1/24, unroutable between the boxes on purpose).
-usb4_rdma_tbv0_ip: "198.51.100.1/24"
-usb4_rdma_tbv0_uuid: "00000000-0000-0000-0000-000000000000"
-
 # Wired LAN + Wake-on-LAN (wired_lan role, root-gated; CLI gate wired_lan_managed=true): the Ethernet
 # port's MAC. The profile binds by MAC; reserve this address on the router so the inventory address
 # survives the box being powered off. Optional: wired_lan_uuid (fixed profile UUID).

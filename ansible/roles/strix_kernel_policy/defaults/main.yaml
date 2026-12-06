@@ -1,7 +1,7 @@
 # Strix lab-kernel policy (root-gated; gate: strix_kernel_policy_managed).
 #
-# Keeps the gufo RDMA verbs DKMS module (usb4_rdma_pkgname, see the
-# usb4_rdma role's defaults) OUT of the lab (strix-gpu-bosgame)
+# Keeps the gufo RDMA verbs DKMS module (thunderbolt-ibverbs, from the retired Gufo TP2
+# stack; the usb4_rdma role that built it was removed 2026-12-06) OUT of the lab (strix-gpu-bosgame)
 # kernels: the module's NHI ring reservation collides with
 # thunderbolt_stream's XDomain discovery, and the dracut snapshot at
 # initramfs-build time means an installed .ko rides into the boot
@@ -35,9 +35,7 @@ strix_kernel_policy_build_exclusive_kernel: "-gentoo-dist"
 # distro kernels stays untouched.
 strix_kernel_policy_release_prefix: "7.3.0-rc5-strix-gpu-bosgame-"
 
-# The gufo module's DKMS identity. KEEP IN SYNC with the usb4_rdma
-# role's defaults (usb4_rdma_pkgname / usb4_rdma_pkgversion);
-# duplicated here because role defaults are play-scoped and the
-# strix_kernel_policy play does not include the usb4_rdma role.
+# The gufo module's DKMS identity (what an earlier DKMS install on the distro kernels is
+# called; the module itself is still installed there, see docs/tp2-pooling.md).
 strix_kernel_policy_dkms_module: "thunderbolt-ibverbs"
 strix_kernel_policy_dkms_module_version: "0.4.0"

@@ -5,8 +5,7 @@
 #   2. root pass     - the model boxes over the root connection with every root gate on
 #                      (system_base, stuff_overlay, strix_kernel_policy, wired_lan; amd_gtt and the
 #                      DS41 root layer are gated in host_vars): ttm/GRUB input, DKMS policy, NM profile.
-# Check mode cannot mutate, so passing a gate here only lets the role be INSPECTED. usb4_rdma is left
-# out on purpose: it refuses on a Strix lab kernel (strix_kernel_policy keeps its module out).
+# Check mode cannot mutate, so passing a gate here only lets the role be INSPECTED.
 # Exit status: 0 = no drift, 2 = something would change, 1 = a pass failed or was unreachable.
 #
 #   INVENTORY=../site-config/inventory.yaml ROOT_KEY=~/.ssh/keys/root.key scripts/drift-check.sh

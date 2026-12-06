@@ -79,12 +79,6 @@ llama_swap_deploy: false   # no llama-swap yet; bootstrap (podman +
 # group_vars/all.yaml so the desktop can reach it.
 llama_swap_models: []
 
-# USB4 RDMA persistence (usb4_rdma role, root-gated): this host's
-# side of the TB3 cable. tbv0 carries the RoCE address
-# (198.51.100.2/24, unroutable between the boxes on purpose).
-usb4_rdma_tbv0_ip: "198.51.100.2/24"
-usb4_rdma_tbv0_uuid: "00000000-0000-0000-0000-000000000000"
-
 # Wired LAN + Wake-on-LAN (wired_lan role, root-gated; CLI gate wired_lan_managed=true): the Ethernet
 # port's MAC. The profile binds by MAC; reserve this address on the router so the inventory address
 # survives the box being powered off. Optional: wired_lan_uuid (fixed profile UUID).
