@@ -144,12 +144,13 @@ written up separately in the pool runbook.
 
 ## 7. Ethernet-only + Wake-on-LAN (2026-12-06)
 
-Both boxes moved from Wi‑Fi to Ethernet (`eno1`, r8169, 1 Gb/s) and Wi‑Fi is switched off
-(`nmcli radio wifi off`, persistent; the Wi‑Fi NM profile and the iwd known network are kept but
-set to no autoconnect, so going back is `nmcli radio wifi on` + autoconnect).
+Both boxes moved from Wi‑Fi to Ethernet (`eno1`, r8169, 1 Gb/s). The Wi‑Fi stack was then removed
+from the boxes by hand (not managed by this repo): NetworkManager rebuilt with `-wifi -iwd -wext`,
+iwd / wpa_supplicant / bluez / wireless-regdb unmerged, the Wi‑Fi profile and the stored PSK deleted,
+`mt7925e` and `btusb` blacklisted. Sections 1–6 above describe the former Wi‑Fi setup only.
 
 - NetworkManager profile `eno1-lan` (MAC‑bound, DHCP, `wake-on-lan=64` = magic packet), owned by the
-  `wired_lan` role (root‑gated, `--tags wired_lan -e wired_lan_managed=true -e wired_lan_wifi_off=true`).
+  `wired_lan` role (root‑gated, `--tags wired_lan -e wired_lan_managed=true`).
 - The BIOS "Wake on LAN" switch is not enough: r8169 comes up with WoL **off** until NM arms it.
   `ethtool` is not installed on the boxes; the role reads the live flag with a small ioctl script.
 - Addresses are **DHCP reservations on the router** for the Ethernet MACs (a box that is powered off

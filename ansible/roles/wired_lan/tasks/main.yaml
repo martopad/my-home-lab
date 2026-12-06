@@ -2,7 +2,7 @@
 # Wired LAN uplink + Wake-on-LAN (root-gated, gate: wired_lan_managed). See defaults/main.yaml.
 # Order: assert inputs -> deploy the NM keyfile -> reload + activate (only if it is not already the
 # active profile, so a rerun never bounces the link we are connected through) -> verify the NIC's
-# live WoL flag -> optionally switch Wi-Fi off (only after the wired profile is proven up).
+# live WoL flag.
 
 - name: The wired profile needs the port's MAC address
   ansible.builtin.assert:
@@ -61,32 +61,3 @@
     fail_msg: "WoL is not armed on {{ wired_lan_netdev }}: {{ wired_lan_wol_state.stdout | default('') | trim }}"
     success_msg: "WoL armed on {{ wired_lan_netdev }}: {{ wired_lan_wol_state.stdout | default('') | trim }}"
   when: (wired_lan_managed | default(false)) | bool
-
-# ---------------------------------------------------------------- Wi-Fi off (Ethernet-only)
-- name: The wired link must be up with an IPv4 address before Wi-Fi goes off
-  ansible.builtin.shell: |
-    set -e
-    [ "$(nmcli -g GENERAL.CONNECTION device show {{ wired_lan_netdev }})" = "{{ wired_lan_name }}" ]
-    ip -4 -o addr show dev {{ wired_lan_netdev }} | grep -q 'inet '
-  changed_when: false
-  check_mode: false
-  when:
-    - (wired_lan_managed | default(false)) | bool
-    - (wired_lan_wifi_off | default(false)) | bool
-
-- name: Which state is the Wi-Fi radio in
-  ansible.builtin.command: nmcli -g WIFI radio
-  register: wired_lan_radio
-  changed_when: false
-  check_mode: false
-  when:
-    - (wired_lan_managed | default(false)) | bool
-    - (wired_lan_wifi_off | default(false)) | bool
-
-- name: Switch the Wi-Fi radio off (persists across reboots)
-  ansible.builtin.command: nmcli radio wifi off
-  when:
-    - (wired_lan_managed | default(false)) | bool
-    - (wired_lan_wifi_off | default(false)) | bool
-    - not ansible_check_mode
-    - wired_lan_radio.stdout == 'enabled'

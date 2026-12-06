@@ -10,7 +10,6 @@
 # Exit status: 0 = no drift, 2 = something would change, 1 = a pass failed or was unreachable.
 #
 #   INVENTORY=../site-config/inventory.yaml ROOT_KEY=~/.ssh/keys/root.key scripts/drift-check.sh
-#   WIRED_LAN_WIFI_OFF=true  also checks that the Wi-Fi radio is off (Ethernet-only boxes)
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 playbook="$here/../ansible/playbook.yaml"
@@ -34,8 +33,7 @@ if [ -n "${ROOT_KEY:-}" ]; then
   run "root pass (model boxes)" -l 'vllm:!localhost' \
     -e ansible_user=root -e "ansible_private_key_file=$ROOT_KEY" \
     -e system_base_managed=true -e stuff_overlay_managed=true \
-    -e strix_kernel_policy_managed=true -e wired_lan_managed=true \
-    -e "wired_lan_wifi_off=${WIRED_LAN_WIFI_OFF:-false}"
+    -e strix_kernel_policy_managed=true -e wired_lan_managed=true
 else
   echo "=== root pass skipped (set ROOT_KEY to include it)"
 fi

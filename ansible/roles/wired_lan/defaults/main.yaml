@@ -8,7 +8,7 @@
 #   ansible-playbook -i ../../site-config/inventory.yaml playbook.yaml \
 #     -l m5ai01,m5ai02 -e ansible_user=root \
 #     -e ansible_private_key_file=$ROOT_KEY \
-#     -e wired_lan_managed=true            # + -e wired_lan_wifi_off=true for Ethernet-only
+#     -e wired_lan_managed=true
 
 wired_lan_managed: false
 
@@ -29,8 +29,3 @@ wired_lan_priority: 10
 # NetworkManager wake-on-lan bitmask: 64 = magic packet (1 phy, 2 unicast, 4 multicast,
 # 8 broadcast, 16 arp, 64 magic, 0x8000 = ignore). Magic is what a WoL sender emits.
 wired_lan_wol: 64
-
-# Turn the Wi-Fi radio off (persists in /var/lib/NetworkManager/NetworkManager.state),
-# making the box Ethernet-only. Refuses unless the wired profile is up with an IPv4
-# address, so a mistake cannot cut the box off the network.
-wired_lan_wifi_off: false
