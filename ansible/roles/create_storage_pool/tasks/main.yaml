@@ -28,16 +28,30 @@
       ansible.builtin.shell:
         cmd: emerge --sync guru
 
-- name: Setup bcachefs USE flags
-  ansible.builtin.copy:
-    src: "{{ item }}"
-    dest: "{{ G_PORTAGE_ACCEPT_KEYWORDS_DIR }}/{{ item }}"
+# bcachefs-tools 1.37.4-r1 is the stable version and needs no keyword. (Versions >= 1.38 need a
+# kernel built with CONFIG_RUST, which the prebuilt gentoo-kernel-bin does not have.)
+#
+# 1.37.4-r1 does not build its kernel module against kernels >= 6.18.64: the kernel backported
+# inode_state_*() helpers that bcachefs also defines. Fixed upstream on master (due in 1.40).
+# Portage applies everything in /etc/portage/patches/<category>/<package>-<version> before
+# building, including the module rebuild that happens on every kernel update.
+# Remove these two tasks and files/inode-state-6.18.64.patch once bcachefs-tools >= 1.40 is
+# installed. Details: docs/bcachefs-kernel-6.18.64-build-failure.md
+- name: Create portage patch directory for bcachefs-tools
+  ansible.builtin.file:
+    path: "{{ G_PORTAGE_DIR }}/patches/sys-fs/bcachefs-tools-1.37.4-r1"
+    state: directory
+    owner: root
+    group: root
     mode: "0755"
-    owner: "root"
-  with_items:
-    - bcachefs
-  notify:
-    - Update bcachefs tools
+
+- name: Install bcachefs-tools build fix for kernels >= 6.18.64
+  ansible.builtin.copy:
+    src: inode-state-6.18.64.patch
+    dest: "{{ G_PORTAGE_DIR }}/patches/sys-fs/bcachefs-tools-1.37.4-r1/inode-state-6.18.64.patch"
+    owner: root
+    group: root
+    mode: "0644"
 
 - name: Install bcachefs tools
   community.general.portage:
