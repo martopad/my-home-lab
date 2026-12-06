@@ -70,8 +70,13 @@
       exit 1
     fi
   register: amd_gtt_grub_verify
-  changed_when: false
+  # Read-only, so it runs in check mode too. A miss is non-fatal (a root run must not abort
+  # half-way over boot config) but shows as "changed" in the recap, so a dry-run surfaces it.
+  check_mode: false
+  changed_when: amd_gtt_grub_verify.rc != 0
   failed_when: false
   when:
+    # Root-connection only, like the two tasks above: /boot/grub/grub.cfg is mode 600 root.
+    - (ansible_user | default('prod')) == 'root'
     - amd_gtt_limit_pages is defined
     - (amd_gtt_grub_managed | default(false)) | bool
