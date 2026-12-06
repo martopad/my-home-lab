@@ -13,23 +13,22 @@
 # stays out-of-band. Bootstrap (2026-11-09): prod user +
 # ~/.ssh/keys/prod-m5ai02 created on the box via root.key.
 #
-# GTT/TTM pool (2026-11-09, bumped 2026-11-11): BIOS UMA frame
-# buffer at 1G minimum (124 GiB host RAM, 1 GiB VRAM BAR — same as
-# m5ai01). The effective 117.2 GiB pool is pinned by the kernel
-# command line on this box:
-# ttm.pages_limit=30720000 + ttm.page_pool_size=30720000 in
-# /boot/grub/grub.cfg (backup .bak-ttm) — this box's boot-time module
-# loader is the kernel's own symbol autoloader and does NOT apply
-# /etc/modprobe.d options, so the GRUB cmdline is the working mechanism
-# here (m5ai01's boot path does apply ttm.conf). ttm.conf is still
-# rendered for consistency by the amd_gtt role; if amd_gtt_limit_pages
-# is ever changed, the GRUB cmdline on m5ai02 must be updated in the
-# same run (out-of-band, root).
+# GTT/TTM pool: BIOS UMA frame buffer at 1G minimum (124 GiB host RAM, 1 GiB VRAM BAR - same as
+# m5ai01). The pool is pinned by the kernel command line (GRUB_CMDLINE_LINUX, owned by the amd_gtt
+# role via amd_gtt_grub_managed; the generated /boot/grub/grub.cfg is regenerated from it by
+# grub-mkconfig, and the role's verify task reports if a regeneration drops the options). This
+# box's boot-time module loader does not apply /etc/modprobe.d options, so the cmdline is the
+# working mechanism here; ttm.conf is still rendered with the same value for consistency.
+# After changing amd_gtt_limit_pages: run the root pass, regenerate grub.cfg, reboot.
 
-# iGPU GTT/TTM pool limit. 4 KiB pages: 30720000 = 120000M = ~117.2 GiB.
-# Bumped 2026-11-11 from 28835840 (110 GiB) for the strix engine
-# (~117 GiB GPU-mappable admission; the engine lab's own pin).
-amd_gtt_limit_pages: 30720000
+# iGPU GTT/TTM pool limit.
+# 4 KiB pages: 33554432 = 128 GiB requested. The kernel clamps the pool to physical RAM, so the
+# effective pool is 127421M = 124.44 GiB (docs/strix-gtt-capacity.md). History: 28835840 (110 GiB)
+# -> 30720000 (117.2 GiB, 2026-11-11, the strix engine's ~117 GiB GPU-mappable admission)
+# -> 33554432 (2026-11-17, both boxes). The kernel command line is what takes effect on the
+# boxes: amd_gtt_grub_managed owns GRUB_CMDLINE_LINUX, and /etc/modprobe.d/ttm.conf is rendered
+# with the same value for consistency. BIOS UMA carve-out is at its 1G minimum.
+amd_gtt_limit_pages: 33554432
 
 # Privilege model: same as m5ai01 — the routine run connects as prod
 # and touches only user-scoped state; all root-side roles are gated

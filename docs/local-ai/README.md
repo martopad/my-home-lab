@@ -258,9 +258,10 @@ Steps for a new Strix Halo box:
    The `amd_gtt` role renders `/etc/modprobe.d/ttm.conf`
    (`options ttm pages_limit/page_pool_size` — the file AMD's `amd-ttm`
    tool writes), so the limit is a repo value, not a hand edit.
-   Leave a working OS margin (m5ai01 uses 117.2 GiB of ~124.5 GiB as
-   of 2026-11-11, ~7 GiB left for the OS; the limit is a ceiling on
-   shared RAM the GPU may pin, not a dedicated reservation).
+   Leave a working OS margin (both m5 boxes request 128 GiB since 2026-11-17 and
+   the kernel clamps the pool to the ~124.4 GiB of RAM, see
+   `docs/strix-gtt-capacity.md`; the limit is a ceiling on shared RAM the GPU
+   may pin, not a dedicated reservation).
 3. **Reboot** and verify: `dmesg | grep -i amdgpu` (VRAM/GTT lines) and
    `/sys/class/drm/card0/device/mem_info_gtt_total`. A bad value fails
    safely (kernel keeps its default; it cannot brick the boot).

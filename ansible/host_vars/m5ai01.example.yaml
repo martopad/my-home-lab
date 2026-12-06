@@ -16,13 +16,14 @@
 # resolver/DNSSEC fix is better; the hosts line can then be dropped.
 
 # iGPU GTT/TTM pool limit, managed by the amd_gtt role
-# (/etc/modprobe.d/ttm.conf). 4 KiB pages: 30720000 = 120000M = ~117.2 GiB.
-# Bumped 2026-11-11 from 28835840 (110 GiB) to 30720000 for the strix
-# engine, whose startup admission wants ~117 GiB GPU-mappable — the
-# engine lab's own pin. BIOS UMA carve-out is at its 1G minimum, so the
-# OS keeps ~7 GiB and the iGPU can address ~117 GiB of the unified pool.
-# See the README "Strix Halo (AMD Strix Halo boxes): GFX UMA" section.
-amd_gtt_limit_pages: 30720000
+# (/etc/modprobe.d/ttm.conf).
+# 4 KiB pages: 33554432 = 128 GiB requested. The kernel clamps the pool to physical RAM, so the
+# effective pool is 127421M = 124.44 GiB (docs/strix-gtt-capacity.md). History: 28835840 (110 GiB)
+# -> 30720000 (117.2 GiB, 2026-11-11, the strix engine's ~117 GiB GPU-mappable admission)
+# -> 33554432 (2026-11-17, both boxes). The kernel command line is what takes effect on the
+# boxes: amd_gtt_grub_managed owns GRUB_CMDLINE_LINUX, and /etc/modprobe.d/ttm.conf is rendered
+# with the same value for consistency. BIOS UMA carve-out is at its 1G minimum.
+amd_gtt_limit_pages: 33554432
 
 # Privilege model (user decision, 2026-11-08): prod gets NO sudo.
 # Routine playbook runs connect as prod and touch only user-scoped state
