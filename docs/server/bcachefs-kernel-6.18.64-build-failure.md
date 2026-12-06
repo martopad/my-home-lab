@@ -69,23 +69,52 @@ Do this when `sys-fs/bcachefs-tools` 1.40 (or newer) is available:
    Portage ever picks a different version, the patch stops applying and the module build
    fails again with the `inode_state_set_raw` error.
 
+## Resolved (2026-12-06, after the fix)
+
+- **The interrupted `@world` update was finished** with the usual command
+  (`emerge --verbose --deep --update --changed-use --with-bdeps=y --getbinpkg @world`, no
+  `--sync`: the tree was synced earlier that day). It merged `neovim` 0.12.6, `glib`,
+  `shared-mime-info` and a `rust-bin` reinstall without `rust-src` (that flag was only needed
+  while trying the Rust build). `@world` shows 0 pending packages.
+- **`emerge --depclean`** removed 15 obsolete packages (old `rust-bin` 1.98.1, the llvm/clang
+  22 slot, `bindgen`, `libunwind`). The previous kernel package was excluded, see below.
+- **`/` was 88% full (5.8 GB free)**, now 30% (32 GB free): 15 orphaned old kernel versions
+  (about 11 GB) and 13.4 GiB of unneeded distfiles were removed. Kept: kernels 6.18.65, 6.18.60
+  and 6.18.57.
+- **Rebooted afterwards to confirm:** 6.18.65 booted from the regenerated `grub.cfg`, 0 failed
+  units, pool1 mounted, NFS and Samba up, `network-online.target` reached 21 s after the
+  kernel started.
+
 ## Open
 
 - **Kernel stays `gentoo-kernel-bin`.** The plan to switch to the source-built `gentoo-kernel`
   (so that `--getbinpkg` still pulls binaries) was put on hold: the binhost has no
   `gentoo-kernel` packages, so it would mean building kernels on the box.
-- **Five packages from the interrupted update are still pending** (rust-bin, clang-21, glib,
-  shared-mime-info, neovim). The next `emerge` will reinstall `rust-bin` without `rust-src`,
-  which was only needed while trying the Rust build.
-- `/` was 88% full (5.8 GB free) with about 20 old kernels installed.
+- **The bcachefs-tools pin and patch stay until 1.40**, see "When to revisit".
+- **`emerge --depclean` removes the previous kernel package.** A plain run selects
+  `gentoo-kernel-bin` 6.18.60 for removal; on 2026-12-06 it was run with
+  `--exclude sys-kernel/gentoo-kernel-bin` to keep that fallback. Decide whether to keep doing
+  that or accept that only the newest kernel stays installed.
+- **Old kernel files pile up again.** Portage does not remove the kernel and initramfs files
+  in `/boot` or the module directories in `/lib/modules` once a kernel package is gone, and
+  `gentoolkit` (`eclean-kernel`, `eclean-dist`) is not installed. 18 versions (11 GB) had
+  accumulated; they were deleted by hand. Expect this to recur.
+- **The fallback kernels 6.18.60 and 6.18.57 were never booted after the cleanup.** Their
+  files and `bcachefs.ko` are present and the regenerated `grub.cfg` passes
+  `grub-script-check`, but only 6.18.65 has been booted.
+- **Not touched on the box:** 4 config files in `/etc` that emerge says need updating
+  (`dispatch-conf`), 29 unread Gentoo news items, and 480 MB in `/lost+found` (likely `fsck`
+  leftovers, not looked at).
 
 ## Recovery notes (if this happens again)
 
-- Boot the previous kernel from the GRUB menu; the old entries stay available.
+- Boot the previous kernel from the GRUB menu ("Advanced options"). Only the three newest
+  kernels are kept (6.18.65, 6.18.60, 6.18.57 as of 2026-12-06), and each has a `bcachefs.ko`.
 - If you repair the drive from another PC in a chroot, **do not** let that chroot generate the
   initramfs or `grub.cfg` for good: the initramfs takes CPU microcode from the *host* CPU's
   vendor (an AMD PC puts no Intel microcode in the N100's initramfs, which showed up as
   `reg_file_data_sampling: Vulnerable: No microcode`), and `grub-mkconfig` writes host-specific
   entries. Regenerate both on the box itself: `emerge --config sys-kernel/gentoo-kernel-bin:<version>`.
 - Backups taken during the fix are on the box in `/root/backup-2026-12-06/` (original `fstab`,
-  `grub.cfg`, the first initramfs, network unit states).
+  `grub.cfg` before and after, the first initramfs, network unit states, and the compressed
+  build logs of the failed bcachefs-tools builds, `build-bcachefs-tools-*.log.gz`).
