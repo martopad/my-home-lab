@@ -1,6 +1,6 @@
 # bcachefs module fails to build after a kernel update; box boots to emergency mode
 
-Host: `un100d03` (see `inventories/homelab.yaml`)
+Host: `un100d03` (see `host_vars/un100d03.yaml` in my-home-lab-site-config)
 Happened: 2026-12-06, right after `emerge` updated the kernel to `6.18.65-gentoo-dist-bin`
 (the box was on 6.18.60 before).
 Status: **worked around** with a pinned bcachefs-tools plus a one-line patch, both now in this
@@ -41,11 +41,11 @@ fixed on master (to ship in 1.40) by changing the guard to `(6,18,64)`.
 - **Pin to `sys-fs/bcachefs-tools-1.37.4-r1`.** It is the stable version, needs no keyword and
   does not require `CONFIG_RUST`, so it builds on `gentoo-kernel-bin`. (The old
   `package.accept_keywords/bcachefs` file, which the role used to copy, is removed.)
-- **Patch it** with `roles/create_storage_pool/files/inode-state-6.18.64.patch`. It changes the
+- **Patch it** with `ansible/roles/create_storage_pool/files/inode-state-6.18.64.patch`. It changes the
   version guard in `libbcachefs/vfs/fs.c` to `(6,18,64)`, like the upstream fix. The role
   installs it to `/etc/portage/patches/sys-fs/bcachefs-tools-1.37.4-r1/`; Portage applies it on
   every build, including the module rebuild on each kernel update.
-- **`nofail` on the pool1 mount** (`roles/common/tasks/mount_storage_pool.yaml`, option `opts`).
+- **`nofail` on the pool1 mount** (`ansible/roles/common/tasks/mount_storage_pool.yaml`, option `opts`).
   If the module is ever missing again, the box boots without pool1 (NFS and Samba then have
   nothing to serve) instead of stopping in emergency mode. Without `opts` in that task,
   `ansible.posix.mount` rewrites `fstab` back to `defaults`.
@@ -62,7 +62,7 @@ Do this when `sys-fs/bcachefs-tools` 1.40 (or newer) is available:
    still requires it. If it does, `gentoo-kernel-bin` cannot be used and the box needs a
    source-built kernel with Rust enabled (not decided; see below).
 2. If it does not require Rust: remove the two patch tasks in
-   `roles/create_storage_pool/tasks/main.yaml`, delete `files/inode-state-6.18.64.patch`, and
+   `ansible/roles/create_storage_pool/tasks/main.yaml`, delete `files/inode-state-6.18.64.patch`, and
    remove the old patch directory on the box.
 3. Note that the patch directory name contains the version
    (`bcachefs-tools-1.37.4-r1`). Portage ignores it silently for any other version, so if

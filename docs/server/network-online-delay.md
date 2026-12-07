@@ -1,6 +1,6 @@
 # Boot delay: `systemd-networkd-wait-online` times out, NFS/Samba start 2 minutes late
 
-Host: `un100d03` (see `inventories/homelab.yaml`)
+Host: `un100d03` (see `host_vars/un100d03.yaml` in my-home-lab-site-config)
 Found: 2026-12-06 (while recovering the box after a failed kernel update)
 Status: **fixed on the box and in this repo** (role `configure_network`, see "In Ansible").
 All box timestamps below are UTC (the box logs in UTC).
@@ -118,9 +118,9 @@ systemctl enable systemd-networkd.service systemd-networkd-wait-online.service
 
 ## In Ansible
 
-Role `roles/configure_network`, applied to hosts with `network_via_dhcpcd: True` in the
-inventory (`un100d03` has it). It installs the drop-in from
-`roles/configure_network/files/dhcpcd-wait-for-address.conf` (an exact copy of the file
+Role `ansible/roles/configure_network`, applied to hosts with `network_via_dhcpcd: True` in their
+host_vars (`un100d03` has it). It installs the drop-in from
+`ansible/roles/configure_network/files/dhcpcd-wait-for-address.conf` (an exact copy of the file
 that was tested on the box), runs `daemon-reload` when it changes, and disables
 `systemd-networkd.service` and `systemd-networkd-wait-online.service`.
 

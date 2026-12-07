@@ -1,3 +1,11 @@
+- name: The Samba allow-list is site data and comes from the site-config
+  ansible.builtin.assert:
+    that:
+      - samba_hosts_allow is defined
+    fail_msg: >-
+      Set samba_hosts_allow in the host's host_vars (my-home-lab-site-config), for example
+      "127.0.0.1 192.0.2.0/24": the networks smb.conf lets in (see ansible/host_vars/un100d03.example.yaml).
+
 - name: Copy samba USE flags
   ansible.builtin.copy:
     src: samba
