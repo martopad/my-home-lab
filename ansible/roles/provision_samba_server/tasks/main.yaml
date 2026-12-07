@@ -27,6 +27,66 @@
     name: common
     tasks_from: mount_storage_pool.yaml
 
+# samba_users: the accounts that may log in to the shares. Each is backed by a Unix account with a fixed
+# uid/gid (no login shell, no home), so a login acts as that uid on disk: give it the uid your NFS clients
+# use and both protocols own the same files. Fields: name, uid, gid, optional password.
+# The password is NOT stored in the repository. Without "password" the Samba account is not created; set it
+# once on the server ("smbpasswd -a NAME") or pass a vaulted variable here.
+- name: Create the groups of the Samba accounts
+  ansible.builtin.group:
+    name: "{{ item.name }}"
+    gid: "{{ item.gid }}"
+  loop: "{{ samba_users | default([]) }}"
+  loop_control:
+    label: "{{ item.name }}"
+  tags: [samba_accounts]
+
+- name: Create the Unix accounts of the Samba users
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    uid: "{{ item.uid }}"
+    group: "{{ item.name }}"
+    shell: /sbin/nologin
+    create_home: false
+    comment: Samba/NFS file owner
+  loop: "{{ samba_users | default([]) }}"
+  loop_control:
+    label: "{{ item.name }}"
+  tags: [samba_accounts]
+
+- name: List the accounts in the Samba password database
+  ansible.builtin.command: pdbedit -L
+  register: samba_pdb
+  changed_when: false
+  check_mode: false
+  # in check mode on a host where samba is not installed yet pdbedit does not exist
+  failed_when: samba_pdb.rc != 0 and not ansible_check_mode
+  tags: [samba_accounts]
+
+- name: Create the Samba accounts that have a password
+  ansible.builtin.command:
+    cmd: "smbpasswd -a -s {{ item.name }}"
+    stdin: "{{ item.password }}\n{{ item.password }}\n"
+  loop: "{{ samba_users | default([]) }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when:
+    - item.password is defined
+    - item.name not in (samba_pdb.stdout_lines | default([]) | map('regex_replace', ':.*$', '') | list)
+  no_log: true
+  tags: [samba_accounts]
+
+- name: Say which Samba accounts still need a password
+  ansible.builtin.debug:
+    msg: "No Samba password for {{ item.name }} yet: run  smbpasswd -a {{ item.name }}  on the server."
+  loop: "{{ samba_users | default([]) }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when:
+    - item.password is not defined
+    - item.name not in (samba_pdb.stdout_lines | default([]) | map('regex_replace', ':.*$', '') | list)
+  tags: [samba_accounts]
+
 - name: Create the shared directories with the owner and mode the exports declare
   # Only exports that set dir_owner, dir_group or dir_mode are managed, so a share can stay
   # unmanaged. Not recursive: the content of a share is the users' business.
