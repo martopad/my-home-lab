@@ -15,6 +15,24 @@ ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml --private-key <
 ```
 `site.yaml` runs this together with the local-ai plays; `-l homelab` or `--tags storage_server` picks this half.
 
+Samba logins:
+- `samba_users` (host_vars) lists the accounts. Each is a Unix account with a fixed uid/gid (no login shell, no home), so a
+  Samba login acts as that uid on disk; use the uid your NFS clients write as and both protocols own the same files.
+- No password is kept in either repository. Set it once on the server: `smbpasswd -a NAME`
+  (or give the account a vaulted `password` in `samba_users`; the role then creates it).
+- Guests browse and read; only the users in an export's `write_list` can write (`writable: "no"`).
+  A wrong password falls back to a read-only guest session (`map to guest = bad user`).
+- Backup: with `samba_passdb_backup_dir` set, the role writes a `tdbdump` of `/var/lib/samba/private/passdb.tdb` to
+  `<dir>/passdb.tdb.dump`. It holds the password hashes, so the directory is root-only (0700) although it sits in the
+  guest-readable share, and the file is 0600. Restore on a rebuilt server, with `smb` stopped:
+  ```
+  systemctl stop smb
+  tdbrestore /var/lib/samba/private/passdb.tdb < <dir>/passdb.tdb.dump   # a new, empty file
+  systemctl start smb
+  ```
+  It lives on the same pool as the data, so it covers a lost root drive, not a lost pool.
+- Check for drift: `scripts/drift-check.sh` (storage pass, needs `ROOT_KEY`).
+
 Notes:
 - My server uses Gentoo Linux Distribution.
 - This repo assumes that the user already provisioned the target machines to have proper permissions. Permisisons like ssh auth, root access, and etc.
