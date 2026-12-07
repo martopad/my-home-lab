@@ -36,6 +36,6 @@ strix_kernel_policy_build_exclusive_kernel: "-gentoo-dist"
 strix_kernel_policy_release_prefix: "7.3.0-rc5-strix-gpu-bosgame-"
 
 # The gufo module's DKMS identity (what an earlier DKMS install on the distro kernels is
-# called; the module itself is still installed there, see docs/tp2-pooling.md).
+# called; the module itself is still installed there, see docs/local-ai/tp2-pooling.md).
 strix_kernel_policy_dkms_module: "thunderbolt-ibverbs"
 strix_kernel_policy_dkms_module_version: "0.4.0"

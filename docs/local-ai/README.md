@@ -4,30 +4,30 @@ Deploys local LLM backends as one OpenAI-compatible endpoint (llama-swap on `:80
 [opencode](https://opencode.ai). The main target is a two-box AMD Strix Halo pool serving DeepSeek V4.1 Flash over USB4;
 a desktop GPU box serves Qwen3.8.
 
-> The Gufo (llama.cpp-derived) TP2 pooling that came first is retired: see `docs/tp2-pooling.md`. Its role lives on the
+> The Gufo (llama.cpp-derived) TP2 pooling that came first is retired: see `docs/local-ai/tp2-pooling.md`. Its role lives on the
 > branch `experimental/gufo`, not on `main`.
 
 ## Running it
 
 Real inventory and host variables are not in this repository (they hold addresses and key paths). They live in a
-private `site-config` checkout next to this one. Start from the examples:
+private `my-home-lab-site-config` checkout next to this one. Start from the examples:
 
 ```bash
-cp ansible/inventory.example.yaml ../site-config/inventory.yaml          # then edit
-cp ansible/host_vars/m5ai01.example.yaml ../site-config/host_vars/m5ai01.yaml   # likewise m5ai02, localhost
+cp ansible/inventory.example.yaml ../my-home-lab-site-config/inventory.yaml          # then edit
+cp ansible/host_vars/m5ai01.example.yaml ../my-home-lab-site-config/host_vars/m5ai01.yaml   # likewise m5ai02, localhost
 cd ansible
-ansible-playbook -i ../../site-config/inventory.yaml playbook.yaml --check --diff
+ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml site.yaml --check --diff
 ```
 
 Host variables are loaded from `host_vars/` next to the inventory file, so always pass the inventory with `-i`. The
-playbook stops at start-up with a hint if it was run without one. `docs/ssh-config.example` shows the ssh aliases.
+playbook stops at start-up with a hint if it was run without one. `docs/local-ai/ssh-config.example` shows the ssh aliases.
 
 ## Model support
 
 | Model | Status | Where |
 |---|---|---|
-| DeepSeek V4.1 Flash (DS41) on the two-box Strix Halo pool (strix engine, expert-TP2 over USB4) behind `ds41-guard` | **supported** | `ansible/roles/strix_ds41`, `ansible/roles/ds41_guard`, `docs/ds41.md` |
-| Qwen3.8 27B on the desktop GPU (SGLang with MTP): Swift 1.5 (default) and the Gittensor build | supported | `ansible/group_vars/all.yaml`, `host_vars/localhost.yaml` |
+| DeepSeek V4.1 Flash (DS41) on the two-box Strix Halo pool (strix engine, expert-TP2 over USB4) behind `ds41-guard` | **supported** | `ansible/roles/strix_ds41`, `ansible/roles/ds41_guard`, `docs/local-ai/ds41.md` |
+| Qwen3.8 27B on the desktop GPU (SGLang with MTP): Swift 1.5 (default) and the Gittensor build | supported | `ansible/group_vars/vllm.yaml`, `host_vars/localhost.yaml` |
 | GLM-5.3-Flash pair | experimental | branch `experimental/glm` |
 | MiniMax M3.1 Flash (MM31) pair | experimental | branch `experimental/mm31` |
 
@@ -198,7 +198,7 @@ box shows up in exactly three places:
 
 1. **Inventory** — a host in the `vllm` group of `ansible/inventory.yaml`
    (SSH: `ansible_host` + `ansible_user`). The real inventory is private:
-   keep it in a separate site-config checkout and start from
+   keep it in a separate my-home-lab-site-config checkout and start from
    `ansible/inventory.example.yaml`.
 2. **Host keys** — `host_vars/<host>.yaml` next to the inventory
    (contract: `ansible/host_vars/vllm-host-example.yaml`, starting points
@@ -208,12 +208,12 @@ box shows up in exactly three places:
    `llama_swap_install: true` (pinned binary install) and
    `system_base_managed: true` (podman/subuid bootstrap).
 3. **opencode catalog** — a `vllm_endpoints` entry in
-   `ansible/group_vars/all.yaml` (unique provider key, `base_url`, that
+   `ansible/group_vars/vllm.yaml` (unique provider key, `base_url`, that
    endpoint's model windows). Only *remote* endpoints live there — the
    local provider block is always rendered from the local model list.
 
-Then, per the standing rule: `cd ansible && ansible-playbook -i ../../site-config/inventory.yaml
-playbook.yaml --check --diff`, review every file diff (the
+Then, per the standing rule: `cd ansible && ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml
+site.yaml --check --diff`, review every file diff (the
 llama_swap role writes BOTH the config and the service unit), and only
 then deploy for real.
 
@@ -260,7 +260,7 @@ Steps for a new Strix Halo box:
    tool writes), so the limit is a repo value, not a hand edit.
    Leave a working OS margin (both m5 boxes request 128 GiB since 2026-11-17 and
    the kernel clamps the pool to the ~124.4 GiB of RAM, see
-   `docs/strix-gtt-capacity.md`; the limit is a ceiling on shared RAM the GPU
+   `docs/local-ai/strix-gtt-capacity.md`; the limit is a ceiling on shared RAM the GPU
    may pin, not a dedicated reservation).
 3. **Reboot** and verify: `dmesg | grep -i amdgpu` (VRAM/GTT lines) and
    `/sys/class/drm/card0/device/mem_info_gtt_total`. A bad value fails
@@ -305,7 +305,7 @@ change.
 ## Tuning
 
 **Context.** Each model's window is an explicit `max_model_len` in
-`ansible/group_vars/all.yaml` — the single source of truth, consumed by both
+`ansible/group_vars/vllm.yaml` — the single source of truth, consumed by both
 templates: the llama-swap one renders `--max-model-len`, the opencode one
 renders `limit.context`, so the two can never drift apart. The VRAM sizing
 formula is only a pool sanity check; the boot log is the measurement.
@@ -407,7 +407,7 @@ actually binds at 32GB.
 | Gemma 4 26B-A4B | 25.2B / 3.8B | 256K | 1024-token sliding window | Yes, off by default |
 
 Each model's window is the explicit `max_model_len` in
-`ansible/group_vars/all.yaml` — consumed by both the llama-swap
+`ansible/group_vars/vllm.yaml` — consumed by both the llama-swap
 `--max-model-len` flag and opencode's `limit.context`, so the two sides can
 never disagree. The VRAM sizing formula only sanity-checks the pool; the
 startup log is the measurement. If vLLM refuses to start, step the value
@@ -630,7 +630,7 @@ The Swift entry skips the vision tower (`language_model_only`), so it is text on
 is 227,328 tokens. The Gittensor entry keeps the vision tower: it accepts image input, with a window
 of 243,712 tokens. The `opencode_capabilities` of each entry say so (and match `llama_swap_capabilities`).
 The reasons, the measurements behind the choice and the memory settings are in the comments of
-`ansible/group_vars/all.yaml`.
+`ansible/group_vars/vllm.yaml`.
 
 A CPU historian was tried and dropped (2026-11-24). Generation is
 bandwidth-bound: the 9800X3D's single CCD reads ~60 GB/s, so a 4B BF16 model

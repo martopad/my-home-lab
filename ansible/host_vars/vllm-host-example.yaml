@@ -1,7 +1,7 @@
 ---
 # Contract for a new vLLM model box. Copy to host_vars/<host>.yaml.
 #
-# host_vars SHADOWS group_vars/all.yaml: set only keys that genuinely
+# host_vars SHADOWS group_vars/vllm.yaml: set only keys that genuinely
 # differ from the shared defaults.
 #
 # Pre-work on the new host (before the first --check --diff):
@@ -52,5 +52,5 @@
 #                           # Gentoo udev keep-groups + crun)
 #
 # Also add this host's remote-provider catalog entry to vllm_endpoints in
-# group_vars/all.yaml (provider key + base_url + its model windows) so the
+# group_vars/vllm.yaml (provider key + base_url + its model windows) so the
 # opencode box can reach it.

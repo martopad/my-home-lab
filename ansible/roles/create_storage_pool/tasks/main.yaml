@@ -36,7 +36,7 @@
 # Portage applies everything in /etc/portage/patches/<category>/<package>-<version> before
 # building, including the module rebuild that happens on every kernel update.
 # Remove these two tasks and files/inode-state-6.18.64.patch once bcachefs-tools >= 1.40 is
-# installed. Details: docs/bcachefs-kernel-6.18.64-build-failure.md
+# installed. Details: docs/server/bcachefs-kernel-6.18.64-build-failure.md
 - name: Create portage patch directory for bcachefs-tools
   ansible.builtin.file:
     path: "{{ G_PORTAGE_DIR }}/patches/sys-fs/bcachefs-tools-1.37.4-r1"

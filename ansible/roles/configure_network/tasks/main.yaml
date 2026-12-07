@@ -1,7 +1,7 @@
 # Make dhcpcd the only network manager, and make "network-online.target" mean what it says.
 # Without this, systemd-networkd-wait-online (enabled but managing no links) times out after
 # 120 s on every boot and NFS/Samba start 2 minutes late.
-# Details: docs/network-online-delay.md
+# Details: docs/server/network-online-delay.md
 # Assumes the host gets its address from dhcpcd (inventory flag: network_via_dhcpcd).
 
 - name: Create dhcpcd.service drop-in directory

@@ -2,9 +2,9 @@
 # Deploy llama-swap (+ opencode client config) on the vllm model boxes
 # Inventory: NOT in this repo. Pass your own with -i (group vllm; one entry per
 # model box; host-specific keys in host_vars/<host>.yaml next to it). Run from
-# this directory: ansible-playbook -i ../../site-config/inventory.yaml playbook.yaml
+# this directory: ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml site.yaml
 # Templates: inventory.example.yaml and host_vars/*.example.yaml.
-- name: Start-up check (site-config passed on the command line)
+- name: Start-up check (my-home-lab-site-config passed on the command line)
   hosts: vllm
   gather_facts: false
   tasks:
@@ -14,10 +14,10 @@
       ansible.builtin.assert:
         that:
           - pool_m5ai01_ip is defined
-          - not (inventory_dir | default('') ).startswith(playbook_dir | dirname)
+          - not ((inventory_dir | default('')) ~ '/').startswith((playbook_dir | dirname) ~ '/')
         fail_msg: >-
           This repository holds no real inventory. Run from the ansible/ directory with your private
-          site-config: ansible-playbook -i ../../site-config/inventory.yaml playbook.yaml ...
+          my-home-lab-site-config: ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml site.yaml ...
           (the inventory must define pool_m5ai01_ip; see inventory.example.yaml).
 
 - name: Deploy llama-swap on vllm model boxes
@@ -58,7 +58,7 @@
 # always generates the lab initramfs from a clean module tree. The
 # distro kernels keep the gufo module: booting back restores the gufo
 # stack. Invocation (root connection, CLI gate):
-#   ansible-playbook -i ../../site-config/inventory.yaml playbook.yaml \
+#   ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml site.yaml \
 #     -l m5ai01,m5ai02 -e ansible_user=root \
 #     -e ansible_private_key_file=$ROOT_KEY \
 #     -e strix_kernel_policy_managed=true
@@ -73,7 +73,7 @@
 # deploys the two scripts nothing owns (setup-usb4stream-lab with a local patch, usb4stream-describe), the opt-in
 # "any kernel" drop-in, and VERIFIES the package-owned files, the unit state and the published layout. The gate
 # comes from the hosts' host_vars; the CLI only carries the connection vars:
-#   ansible-playbook -i ../../site-config/inventory.yaml playbook.yaml \
+#   ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml site.yaml \
 #     -l m5ai01,m5ai02 -e ansible_user=root \
 #     -e ansible_private_key_file=$ROOT_KEY --tags strix_usb4stream
 - name: USB4 STREAM layer (root)
@@ -90,7 +90,7 @@
 # split keeps file ownership from drifting.
 # Invocation (root connection; the gate comes from the hosts' host_vars, so the CLI only carries the connection
 # vars):
-#   ansible-playbook -i ../../site-config/inventory.yaml playbook.yaml \
+#   ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml site.yaml \
 #     -l m5ai01,m5ai02 -e ansible_user=root \
 #     -e ansible_private_key_file=$ROOT_KEY
 - name: DS41 engine wiring (root)
@@ -104,7 +104,7 @@
 # armed at every activation). Reserve the address for the port's MAC on the
 # router: a powered-off box otherwise risks losing its lease.
 # Invocation (root connection, CLI gate):
-#   ansible-playbook -i ../../site-config/inventory.yaml playbook.yaml \
+#   ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml site.yaml \
 #     -l m5ai01,m5ai02 -e ansible_user=root \
 #     -e ansible_private_key_file=$ROOT_KEY \
 #     -e wired_lan_managed=true --tags wired_lan

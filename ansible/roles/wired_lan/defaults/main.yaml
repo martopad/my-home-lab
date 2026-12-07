@@ -5,7 +5,7 @@
 # while the box is powered off) and the Wake-on-LAN setting the NIC needs after
 # every boot (BIOS "Wake on LAN" alone is not enough: r8169 comes up with WoL off).
 # Gate off = role is inert. Invocation (root connection, CLI gate):
-#   ansible-playbook -i ../../site-config/inventory.yaml playbook.yaml \
+#   ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml site.yaml \
 #     -l m5ai01,m5ai02 -e ansible_user=root \
 #     -e ansible_private_key_file=$ROOT_KEY \
 #     -e wired_lan_managed=true

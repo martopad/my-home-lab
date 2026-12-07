@@ -7,6 +7,6 @@
     # nofail: if the pool cannot be mounted at boot (e.g. the bcachefs module is missing after a
     # kernel update), boot continues instead of dropping to emergency mode.
     # Must be set here, otherwise this task rewrites /etc/fstab back to "defaults".
-    # See docs/bcachefs-kernel-6.18.64-build-failure.md
+    # See docs/server/bcachefs-kernel-6.18.64-build-failure.md
     opts: defaults,nofail
     state: mounted

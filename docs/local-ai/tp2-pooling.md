@@ -4,7 +4,7 @@
 > `gufo_tp2` role was removed from `main`; it lives on the branch
 > `experimental/gufo`, and the pair now runs the strix engine (`strix_kernel_policy`
 > role manages its kernel). Kept as a historical record. Addresses are documentation
-> placeholders; the real ones live in the private site-config.
+> placeholders; the real ones live in the private my-home-lab-site-config.
 >
 > The `usb4_rdma` role (DKMS module, ibverbs provider, `tbv0` RoCE dummy) was removed from `main` on
 > 2026-12-06; its last version is in the history at `0d46fde`. References to it below are historical.
@@ -102,7 +102,7 @@ pinned in both host_vars (`gufo_tp2_image_digest`).
 ### Routine (prod user, no special invocation)
 
 ```bash
-ansible-playbook -i ../../site-config/inventory.yaml playbook.yaml -l m5ai01,m5ai02
+ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml site.yaml -l m5ai01,m5ai02
 ```
 
 Deploys the launcher scripts + ssh trust (converges to byte-identical
@@ -117,7 +117,7 @@ switch, or the first onboarding of a box)
 # 1. stop the pair (if live): POST /api/models/unload on :8000,
 #    or on each box: podman stop gufo-tp2-rank0 / gufo-tp2-rank1
 # 2. the root play:
-ansible-playbook -i ../../site-config/inventory.yaml playbook.yaml \
+ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml site.yaml \
   -l m5ai01,m5ai02 -e ansible_user=root \
   -e ansible_private_key_file=$ROOT_KEY \
   -e usb4_rdma_managed=true

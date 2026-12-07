@@ -4,7 +4,7 @@ gentoo-overlay/
 .hf_env
 tmp/
 
-# site-specific files: they live in the private site-config repository
+# site-specific files: they live in the private my-home-lab-site-config repository
 ansible/inventory.yaml
 ansible/host_vars/*.yaml
 !ansible/host_vars/*.example.yaml

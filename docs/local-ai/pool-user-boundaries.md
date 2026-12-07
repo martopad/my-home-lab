@@ -29,7 +29,7 @@ Notes:
 
 The (private) Ansible inventory encodes the prod connections
 (`ansible_user: prod` + per-box `ansible_private_key_file`). Key paths are
-your own: see `docs/ssh-config.example` for host aliases.
+your own: see `docs/local-ai/ssh-config.example` for host aliases.
 
 ### Box-to-box keys (peer relay paths)
 
