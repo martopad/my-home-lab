@@ -1,51 +1,59 @@
-# Reference: https://wiki.gentoo.org/wiki/Samba/Guide (/etc/samba/smb.conf)
+# Managed by Ansible (role provision_samba_server). Local edits are overwritten.
+# Reference: https://wiki.gentoo.org/wiki/Samba/Guide
+#
+# Site data (my-home-lab-site-config, host_vars):
+#   samba_hosts_allow  required   networks allowed in
+#   samba_exports      required   the shares, see the loop at the end
+#   samba_workgroup    optional   default WORKGROUP
+#   samba_interfaces   optional   when set, smbd listens only there (see below)
 
-## # Replace MYWORKGROUPNAME with the appropriate workgroup/domain
-workgroup = MYWORKGROUP
+[global]
+workgroup = {{ samba_workgroup | default('WORKGROUP') }}
 
-## # Of course this has no REAL purpose other than letting
-# everyone knows it is not Windows!
-# %v prints the version of Samba being used.
+# %v is the Samba version.
 server string = Samba Server %v
 
-## # This line enables the log file and limits its size to less than 50kb.
+# Size is in KiB: logs rotate at 50 KiB.
 log file = /var/log/samba/log.%m
 max log size = 50
 
-## # We are going to set some options for our interfaces...
-socket options = TCP_NODELAY SO_RCVBUF=8192 SO_SNDBUF=8192
-
-## # Specifies which IP address range is allowed to access Samba
-# (this is for added security since this configuration does
-# not use passwords):
+# Only these networks may connect. There are no passwords (guest access), so this is
+# the access control.
 hosts allow = {{ samba_hosts_allow }}
 hosts deny = 0.0.0.0/0
+{% if samba_interfaces is defined %}
 
-## # Other options for this are USER, DOMAIN, ADS, and SERVER
-# The default is user
+# Listen only on these interfaces/networks ("lo" must stay, local smbclient needs it).
+# Changing this needs a restart of smb.service; the reload handler is not enough.
+interfaces = {{ samba_interfaces }}
+bind interfaces only = yes
+{% endif %}
+
+# User-level security; with no passwords, clients arrive as the guest account.
 security = user
-
-# previously set to share, but this no longer works
-## # No passwords will be used so a guest account should be enabled:
 guest ok = yes
 
-# Compatiblity with guest access for android clients.
-# Some file manager android apps result in access denied even though guest
-# access from linux clients work. The only android file manager app that works without
-# this is "CX File maanger." Solid File Manager, Mixplorte, and Material Files does
-# not work. The NOK apps have more features and nicer UI and cuztomizability. That's
-# this WA is here.
+# Compatibility with guest access for Android clients: some file manager apps get
+# "access denied" even though guest access from Linux works. Of the apps tried only
+# "CX File Manager" works without this. Solid File Manager, Mixplorte and Material
+# Files do not; they have more features and a nicer UI, which is why this is here.
 map to guest = bad user
-
 {% for export in samba_exports %}
+
 [{{ export.share_name }}]
-comment = {{ export.comment }}
+comment = {{ export.comment | default(export.share_name) }}
 path = {{ export.path }}
-writable = {{ export.writable }}
-guest ok = {{ export.guest_ok }}
-public = {{ export.public }}
-create mode = {{ export.create_mode }}
-
+writable = {{ export.writable | default('no') }}
+guest ok = {{ export.guest_ok | default('no') }}
+create mode = {{ export.create_mode | default('0744') }}
+{% if export.directory_mode is defined %}
+directory mode = {{ export.directory_mode }}
+{% endif %}
+{# Files created by guests are owned by "nobody" unless these are set. The user and group must exist on the server. #}
+{% if export.force_user is defined %}
+force user = {{ export.force_user }}
+{% endif %}
+{% if export.force_group is defined %}
+force group = {{ export.force_group }}
+{% endif %}
 {% endfor %}
-
-
