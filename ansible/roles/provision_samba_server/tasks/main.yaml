@@ -20,7 +20,6 @@
     getbinpkg: true
     package: 
       - net-fs/samba
-      - net-fs/cifs-utils
 
 - name: Make sure base mount point is created and mounted
   ansible.builtin.include_role:
