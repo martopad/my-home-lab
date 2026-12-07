@@ -15,6 +15,8 @@ samba_workgroup: MYWORKGROUP
 samba_interfaces: "lo 192.0.2.0/24"
 # Samba logins. Backed by a Unix account with the uid/gid the NFS clients write as (the desktop user),
 # so SMB and NFS own the same files. No password here: set it once with "smbpasswd -a USER" on the server.
+# Backup of the Samba password database (root-only directory inside the share, see the role). Needs the pool mounted.
+samba_passdb_backup_dir: "{{ mount_point }}/data/.samba-backup"
 samba_users:
   - name: USER
     uid: 1000
