@@ -1,0 +1,34 @@
+# Make dhcpcd the only network manager, and make "network-online.target" mean what it says.
+# Without this, systemd-networkd-wait-online (enabled but managing no links) times out after
+# 120 s on every boot and NFS/Samba start 2 minutes late.
+# Details: docs/network-online-delay.md
+# Assumes the host gets its address from dhcpcd (inventory flag: network_via_dhcpcd).
+
+- name: Create dhcpcd.service drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/dhcpcd.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# Makes dhcpcd report "started" only once it has an IPv4 address (30 s timeout), instead of
+# forking immediately when the link has no carrier yet. Only takes effect on the next boot
+# (or a dhcpcd restart, which would drop the connection: do not do that remotely).
+- name: Make dhcpcd wait for an IPv4 address before network-online.target
+  ansible.builtin.copy:
+    src: dhcpcd-wait-for-address.conf
+    dest: /etc/systemd/system/dhcpcd.service.d/wait-for-address.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd
+
+# Only disables them for the next boot. Does not stop anything that is running now.
+- name: Disable systemd-networkd (nothing configures it; dhcpcd is the network manager)
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: false
+  loop:
+    - systemd-networkd.service
+    - systemd-networkd-wait-online.service

@@ -1,0 +1,183 @@
+# Playbook to provision a bcachefs storage pool.
+# Assumptions:
+# 1. There is only one storage pool for 1 device.
+# 2. If a device (that is marked should_be_part_of_pool: True) is not part of the storage pool,
+#    It will be added after the fact.
+
+# bcachefs tools are part of GURU overlay (not in main gentoo repo)
+- name: Install eselect repository tool
+  community.general.portage:
+    getbinpkg: true
+    package: 
+      - app-eselect/eselect-repository
+
+- name: Get enabled portage overlays
+  ansible.builtin.shell: eselect repository list -i
+  register: enabled_overlays
+  ignore_errors: true
+
+- name: Enable GURU overlay
+  when:
+    -  G_GURU not in enabled_overlays.stdout
+    -  G_GURU_REPO not in enabled_overlays.stdout
+  block:
+    - name: Enable GURU overlay
+      ansible.builtin.shell:
+        cmd: eselect repository enable guru
+    - name: Sync with guru repo
+      ansible.builtin.shell:
+        cmd: emerge --sync guru
+
+# bcachefs-tools 1.37.4-r1 is the stable version and needs no keyword. (Versions >= 1.38 need a
+# kernel built with CONFIG_RUST, which the prebuilt gentoo-kernel-bin does not have.)
+#
+# 1.37.4-r1 does not build its kernel module against kernels >= 6.18.64: the kernel backported
+# inode_state_*() helpers that bcachefs also defines. Fixed upstream on master (due in 1.40).
+# Portage applies everything in /etc/portage/patches/<category>/<package>-<version> before
+# building, including the module rebuild that happens on every kernel update.
+# Remove these two tasks and files/inode-state-6.18.64.patch once bcachefs-tools >= 1.40 is
+# installed. Details: docs/bcachefs-kernel-6.18.64-build-failure.md
+- name: Create portage patch directory for bcachefs-tools
+  ansible.builtin.file:
+    path: "{{ G_PORTAGE_DIR }}/patches/sys-fs/bcachefs-tools-1.37.4-r1"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install bcachefs-tools build fix for kernels >= 6.18.64
+  ansible.builtin.copy:
+    src: inode-state-6.18.64.patch
+    dest: "{{ G_PORTAGE_DIR }}/patches/sys-fs/bcachefs-tools-1.37.4-r1/inode-state-6.18.64.patch"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install bcachefs tools
+  community.general.portage:
+    getbinpkg: true
+    package:
+      - sys-fs/bcachefs-tools
+
+- name: Collect storages that should be part of storage pool
+  set_fact:
+    storages_should_be_in_pool: "{{ storages | selectattr('should_be_part_of_pool') | list | default([]) }}"
+
+- name: Check if devices are part of the storage pool
+  ansible.builtin.shell: "bcachefs show-super {{ item.dev }}"
+  loop: "{{ storages_should_be_in_pool }}"
+  register: dev_show_super_results
+  failed_when: False
+
+- name: Check if there is already a storage pool that exists
+  ansible.builtin.set_fact:
+    a_pool_already_exists: "{{ dev_show_super_results.results | selectattr('rc', 'equalto', 0) | list | length > 0 }}"
+
+- name: Get storages that are not part of storage pool
+  ansible.builtin.set_fact:
+    storages_not_part_of_a_storage_pool: "{{ dev_show_super_results.results | selectattr('rc', 'ne', 0) | map(attribute='item') | list }}"
+
+- name: Create bcachefs storage pool
+  when:  not a_pool_already_exists
+  block:
+
+    - name: Construct flags
+      set_fact:
+        bcachefs_flags: >-
+          {% set result = [] %}
+          {%- for s in storages_not_part_of_a_storage_pool -%}
+            {{ result.append('--label=' ~ s.label ~ ' ' ~ s.dev) }}
+          {%- endfor -%}
+          {{ result | join(' ')}}
+        bcachefs_dev:
+          "{{ storages_not_part_of_a_storage_pool | map(attribute='dev') | join(':')  }}"
+
+    - name: Create bcachefs RAID0 storage pool
+      ansible.builtin.shell:
+        cmd: bcachefs format --force --uuid={{ storage_array_uuid }} {{ bcachefs_flags }}
+
+- name: Set scsi power management policy for current boot session.
+  ansible.builtin.template:
+    src: link_power_management_policy.j2
+    dest: /sys/class/scsi_host/host0/link_power_management_policy
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Set scsi power management policy permanently.
+  ansible.builtin.template:
+    src: hd_power_save.rules.j2
+    dest: /etc/udev/rules.d/hd_power_save.rules
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Mount array to mount point
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: mount_storage_pool.yaml
+
+- name: Onboard new should_be_part_of_pool storages when the storage pool already exists
+  when: a_pool_already_exists and storages_not_part_of_a_storage_pool | length > 0
+  block:
+
+    - name: Onboard storages not part of pool
+      ansible.builtin.shell:
+        cmd: bcachefs device add --label={{ item.label }} {{ mount_point }} {{ item.dev }}
+      loop: "{{ storages_not_part_of_a_storage_pool }}"
+
+# Setup storage tiering
+- name: Check if storages to be bcachefs'ed has faster storages (nvme)
+  set_fact:
+    has_nvme:
+      "{{ storages_should_be_in_pool | map(attribute='label') | select('search', storage_label_faster ~ '.') | list | length > 0 }}"
+
+- name: Check if storages to be bcachefs'ed has fast storages (ssd)
+  set_fact:
+    has_ssd:
+      "{{ storages_should_be_in_pool | map(attribute='label') | select('search', storage_label_fast ~ '.') | list | length > 0 }}"
+
+- name: Check if storages to be bcachefs'ed has slow storages (hdd)
+  set_fact:
+    has_hdd:
+      "{{ storages_should_be_in_pool | map(attribute='label') | select('search', storage_label_slow ~ '.') | list | length > 0 }}"
+
+- name: Read metadata_target
+  ansible.builtin.command: cat /sys/fs/bcachefs/{{ storage_array_uuid }}/options/metadata_target
+  register: mt
+
+- name: Set metadata_target
+  when: has_nvme and mt.stdout != storage_label_faster
+  block:
+    - name: Set metadata_target
+      ansible.builtin.shell: "echo {{ storage_label_faster }} > /sys/fs/bcachefs/{{ storage_array_uuid }}/options/metadata_target"
+
+- name: Read foreground_target
+  ansible.builtin.command: cat /sys/fs/bcachefs/{{ storage_array_uuid }}/options/foreground_target
+  register: ft
+
+- name: Set foreground_target
+  when: has_ssd and ft.stdout != storage_label_fast
+  block:
+    - name: Set foreground target
+      ansible.builtin.shell: "echo {{ storage_label_fast }} > /sys/fs/bcachefs/{{ storage_array_uuid }}/options/foreground_target"
+
+- name: Read promote_target
+  ansible.builtin.command: cat /sys/fs/bcachefs/{{ storage_array_uuid }}/options/promote_target
+  register: pt
+
+- name: Set promote_target
+  when: has_ssd and pt.stdout != storage_label_fast
+  block:
+    - name: Set promote target
+      ansible.builtin.shell: "echo {{ storage_label_fast }} > /sys/fs/bcachefs/{{ storage_array_uuid }}/options/promote_target"
+
+- name: Read background_target
+  ansible.builtin.command: cat /sys/fs/bcachefs/{{ storage_array_uuid }}/options/background_target
+  register: bt
+
+- name: Set background_target
+  when: has_hdd and bt.stdout != storage_label_slow
+  block:
+    - name: Set background target
+      ansible.builtin.shell: "echo {{ storage_label_slow }} > /sys/fs/bcachefs/{{ storage_array_uuid }}/options/background_target"
