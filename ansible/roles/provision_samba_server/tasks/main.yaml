@@ -1,9 +1,10 @@
-- name: The Samba allow-list is site data and comes from the site-config
+- name: The Samba allow-list and the shares are site data and come from the site-config
   ansible.builtin.assert:
     that:
       - samba_hosts_allow is defined
+      - samba_exports is defined
     fail_msg: >-
-      Set samba_hosts_allow in the host's host_vars (my-home-lab-site-config), for example
+      Set samba_hosts_allow and samba_exports in the host's host_vars (my-home-lab-site-config), for example
       "127.0.0.1 192.0.2.0/24": the networks smb.conf lets in (see ansible/host_vars/un100d03.example.yaml).
 
 - name: Copy samba USE flags
@@ -26,6 +27,20 @@
     name: common
     tasks_from: mount_storage_pool.yaml
 
+- name: Create the shared directories with the owner and mode the exports declare
+  # Only exports that set dir_owner, dir_group or dir_mode are managed, so a share can stay
+  # unmanaged. Not recursive: the content of a share is the users' business.
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.dir_owner | default(omit) }}"
+    group: "{{ item.dir_group | default(omit) }}"
+    mode: "{{ item.dir_mode | default(omit) }}"
+  loop: "{{ samba_exports }}"
+  loop_control:
+    label: "{{ item.share_name }}"
+  when: item.dir_owner is defined or item.dir_group is defined or item.dir_mode is defined
+
 - name: Copy samba configuration file.
   ansible.builtin.template:
     src: smb.conf.j2
@@ -33,6 +48,8 @@
     owner: root
     group: root
     mode: '0644'
+    # A bad samba_exports entry fails here instead of leaving a broken smb.conf behind.
+    validate: testparm -s %s
   notify:
     - reload samba services
 

@@ -1,7 +1,6 @@
+# Reload, not restart: smbd re-reads smb.conf on SIGHUP (ExecReload) and keeps open transfers alive.
+# A changed "interfaces" / "bind interfaces only" is the exception and needs a restart of smb.service.
 - name: reload samba services
   ansible.builtin.systemd_service:
-    name: "{{ item }}"
-    enabled: true
-    state: restarted
-  loop:
-    - smb.service
+    name: smb.service
+    state: reloaded
