@@ -14,6 +14,7 @@ scrub() {
     -e 's#10\.99\.0\.([0-9]+)#203.0.113.\1#g' \
     -e 's#/home/martin/\.ssh/keys/#~/.ssh/keys/#g' \
     -e 's#/home/martin#/home/USER#g' \
+    -e 's#\bmartin\b#USER#g' \
     -e 's#[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}#00000000-0000-0000-0000-000000000000#g' \
     -e 's#([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}#aa:bb:cc:dd:ee:ff#g'
 }

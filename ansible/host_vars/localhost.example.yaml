@@ -11,7 +11,7 @@ opencode_sandbox_managed: true   # opencode-pod launcher + localhost/opencode-sa
 opencode_quirk_guard_managed: true   # opencode-quirk-guard in ~/.config/opencode/plugins (roles/opencode defaults)
 opencode_squad_managed: true   # opencode-squad plugin + squad.json/model_data.json next to opencode.jsonc (roster: group_vars/vllm.yaml)
 llama_swap_deploy: true    # this box runs the llama-swap service
-llama_swap_user: martin    # desktop: the service user is the desktop
+llama_swap_user: USER    # desktop: the service user is the desktop
                            # user itself (files live in
                            # /home/USER/.config — pre-prod layout)
 stuff_overlay_managed: true  # keep the stuff overlay registered + synced
