@@ -4,6 +4,7 @@
 # Site data (my-home-lab-site-config, host_vars):
 #   samba_hosts_allow  required   networks allowed in
 #   samba_exports      required   the shares, see the loop at the end
+#   samba_users        optional   the accounts that may log in (see tasks/main.yaml)
 #   samba_workgroup    optional   default WORKGROUP
 #   samba_interfaces   optional   when set, smbd listens only there (see below)
 
@@ -48,6 +49,10 @@ guest ok = {{ export.guest_ok | default('no') }}
 create mode = {{ export.create_mode | default('0744') }}
 {% if export.directory_mode is defined %}
 directory mode = {{ export.directory_mode }}
+{% endif %}
+{# write_list: users who may write although the share is read-only (writable = no). Guests stay read-only. #}
+{% if export.write_list is defined %}
+write list = {{ export.write_list }}
 {% endif %}
 {# Files created by guests are owned by "nobody" unless these are set. The user and group must exist on the server. #}
 {% if export.force_user is defined %}
