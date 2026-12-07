@@ -1,0 +1,16 @@
+---
+# The whole home lab from one entry point.
+# Inventory: NOT in this repository. Pass the private one (my-home-lab-site-config) with -i; run from this directory:
+#   ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml site.yaml [-l HOST_OR_GROUP] [--tags TAG]
+# Templates: inventory.example.yaml and host_vars/*.example.yaml.
+#
+# local_ai.yaml       group vllm    llama-swap, opencode, the Strix Halo pool (the desktop and m5ai01/m5ai02)
+# storage_server.yaml group homelab bcachefs storage pool, NFS, Samba, dhcpcd (un100d03)
+#
+# Each half skips quietly when the inventory has no host of its group, and -l (or --tags local_ai / storage_server)
+# picks one deployment.
+- import_playbook: local_ai.yaml
+  tags: [local_ai]
+
+- import_playbook: storage_server.yaml
+  tags: [storage_server]
