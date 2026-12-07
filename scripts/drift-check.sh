@@ -8,11 +8,11 @@
 # Check mode cannot mutate, so passing a gate here only lets the role be INSPECTED.
 # Exit status: 0 = no drift, 2 = something would change, 1 = a pass failed or was unreachable.
 #
-#   INVENTORY=../site-config/inventory.yaml ROOT_KEY=~/.ssh/keys/root.key scripts/drift-check.sh
+#   INVENTORY=../my-home-lab-site-config/inventory.yaml ROOT_KEY=~/.ssh/keys/root.key scripts/drift-check.sh
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-playbook="$here/../ansible/playbook.yaml"
-inv="${INVENTORY:?set INVENTORY to the private inventory (site-config/inventory.yaml)}"
+playbook="$here/../ansible/local_ai.yaml"
+inv="${INVENTORY:?set INVENTORY to the private inventory (my-home-lab-site-config/inventory.yaml)}"
 status=0
 
 run() {  # name, then ansible-playbook args; prints the recap, records the status
