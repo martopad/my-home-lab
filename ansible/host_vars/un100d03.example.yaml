@@ -11,8 +11,6 @@ nfs_exports: [
 ]
 samba_hosts_allow: "127.0.0.1 192.0.2.0/24"
 samba_workgroup: MYWORKGROUP
-# smbd listens only on loopback and the LAN. Changing this needs a manual restart of smb.service.
-samba_interfaces: "lo 192.0.2.0/24"
 # Samba logins. Backed by a Unix account with the uid/gid the NFS clients write as (the desktop user),
 # so SMB and NFS own the same files. No password here: set it once with "smbpasswd -a USER" on the server.
 # Backup of the Samba password database (root-only directory inside the share, see the role). Needs the pool mounted.
