@@ -10,14 +10,24 @@ nfs_exports: [
   "{{ mount_point }}/data *(insecure,no_subtree_check,rw,sync)"
 ]
 samba_hosts_allow: "127.0.0.1 192.0.2.0/24"
+samba_workgroup: MYWORKGROUP
+# smbd listens only on loopback and the LAN. Changing this needs a manual restart of smb.service.
+samba_interfaces: "lo 192.0.2.0/24"
 samba_exports:
   - comment: My share
     create_mode: "0777"
     guest_ok: "yes"
     path: "{{ mount_point }}/data"
-    public: "yes"
     share_name: MyShare
     writable: "yes"
+    # Managed by the role (not recursive). uid/gid 1000 have no passwd/group entry on the server:
+    # they are the NFS clients' user, hence numeric.
+    dir_owner: "1000"
+    dir_group: "1000"
+    dir_mode: "0777"
+    # Not set, to keep today's behaviour (guest-created files belong to nobody, 0777 so the NFS user can edit them):
+    # directory_mode, force_user, force_group. To tighten, set force_user/force_group (existing accounts) first,
+    # then create_mode "0664" and directory_mode "0775".
 # Minisforum UN100D sata controller does not play well with "med_power_with_dipm".
 # It has something to do with Intel Rapid Storage Technology(IRST).
 # https://wiki.archlinux.org/title/Power_management#SATA_Active_Link_Power_Management
