@@ -106,8 +106,8 @@ llama_swap_models:
   #    semantics stay clean. llama-swap proxies to ds41-guard (:5900, the ds41_guard role), which forwards
   #    to the engine on :5899 (outside llama-swap's ${PORT} range). container_name grows the service unit's
   #    ExecStopPost safety net.
-  #    ttl 0: the pair never unloads on idle (a cold load takes ~440 s and the ~389 GB/node of weights make the
-  #    pool single-purpose); unloadTimeout 60 bounds a stop.
+  #    ttl 0: the pair never unloads on idle (a cold load takes ~55 s, ~440 s for the first load after the model file
+  #    changes, and the ~389 GB/node of weights make the pool single-purpose); unloadTimeout 60 bounds a stop.
   - id: deepseek-v4.1-flash-tp2
     name: "DeepSeek-V4.1-Flash TP2 (Q2 GGUF + c-u6 + K4/K5, expert-TP2, 2x Strix Halo, USB4 STREAM)"
     vllm: false
