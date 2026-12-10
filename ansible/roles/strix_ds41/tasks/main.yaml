@@ -22,6 +22,9 @@
 #      /etc/default/grub GRUB_DEFAULT pin to the strix lab kernel
 #      (lineinfile + grub-mkconfig handler; one kernel serves every pair
 #      engine).
+#      /etc/dracut.conf.d/server-setup-lvm.conf — generic (hostonly=no)
+#        initramfs with the lvm module, so every kernel-install builds the
+#        same kind of image on both boxes (the root is on LVM).
 #
 # Ordering contract: the prod layer lands BEFORE the llama_swap role
 # renders the catalog, so the DS41 cmd_override never points at a
@@ -79,6 +82,37 @@
     line: "GRUB_DEFAULT='{{ strix_ds41_grub_default }}'"
     create: true
   notify: Regenerate the grub config
+  when:
+    - (strix_ds41_managed | default(false)) | bool
+    - ansible_user | default('prod') == 'root'
+
+- name: Ensure the dracut drop-in directory exists
+  # m5ai01 has no /etc/dracut.conf.d yet; copy does not create parents.
+  ansible.builtin.file:
+    path: /etc/dracut.conf.d
+    state: directory
+    mode: "0755"
+  when:
+    - (strix_ds41_managed | default(false)) | bool
+    - ansible_user | default('prod') == 'root'
+
+- name: Build generic initramfs images with the lvm module (dracut drop-in)
+  # Same file name and settings m5ai02 got from its install, now managed so
+  # both boxes agree. Without it dracut defaults to hostonly=yes and sizes the
+  # image to the devices of the machine running the build, so a kernel
+  # install could produce a different kind of image on each box. Takes effect
+  # at the next kernel install or dracut run; it does not rebuild an existing
+  # image.
+  ansible.builtin.copy:
+    dest: /etc/dracut.conf.d/server-setup-lvm.conf
+    mode: "0644"
+    content: |
+      # Ansible-managed (strix_ds41 role).
+      # LVM root: force lvm module + generic (portable) driver set.
+      # hostonly defaults to yes and, when dracut runs in an install
+      # chroot, it detects the *install host* device stack, not the target.
+      hostonly="no"
+      add_dracutmodules+=" lvm "
   when:
     - (strix_ds41_managed | default(false)) | bool
     - ansible_user | default('prod') == 'root'
