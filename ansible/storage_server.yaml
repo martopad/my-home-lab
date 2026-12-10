@@ -54,3 +54,11 @@
   remote_user: root
   vars_files:
     - vars/globals.yaml
+
+# kernel-install only regenerates grub.cfg; this hook (/etc/portage/bashrc) runs grub-install for both EFI images
+# after every sys-boot/grub install. Gate: grub_efi_refresh_managed in the host's host_vars.
+- hosts: [homelab]
+  roles:
+    - role: grub_efi_refresh
+      tags: [grub_efi_refresh]
+  remote_user: root

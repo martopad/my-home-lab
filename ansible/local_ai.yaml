@@ -101,6 +101,16 @@
   roles:
     - strix_ds41
 
+# Root-gated play: GRUB EFI refresh hook (grub_efi_refresh role). kernel-install only regenerates grub.cfg, so a
+# sys-boot/grub upgrade left the ESP images and /boot/grub modules on the old version; the role's /etc/portage/bashrc
+# hook runs grub-install for both images after every sys-boot/grub install. The gate comes from the hosts' host_vars.
+# Invocation: as the DS41 root play above.
+- name: GRUB EFI refresh hook (root)
+  hosts: vllm
+  become: false
+  roles:
+    - grub_efi_refresh
+
 # Root-gated play: wired LAN uplink + Wake-on-LAN (wired_lan role). Owns the
 # NetworkManager profile of the Ethernet port (DHCP, MAC-bound, WoL magic
 # armed at every activation). Reserve the address for the port's MAC on the

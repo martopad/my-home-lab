@@ -1,0 +1,16 @@
+---
+# Refresh GRUB's EFI images and modules after every sys-boot/grub install (gate: grub_efi_refresh_managed).
+# See defaults/main.yaml for why.
+
+- name: Deploy the sys-boot/grub post-install hook (/etc/portage/bashrc)
+  # It has to live in /etc/portage/bashrc: package.env files are parsed as KEY=value settings, so a hook
+  # function there is a parse error that breaks emerge for the package. If another role ever needs
+  # bashrc, merge the functions into this one file.
+  ansible.builtin.template:
+    src: portage-bashrc.j2
+    dest: /etc/portage/bashrc
+    mode: "0644"
+  when:
+    - (grub_efi_refresh_managed | default(false)) | bool
+    # m5 hosts connect as prod on routine runs (skip); the storage server sets remote_user only.
+    - ansible_user | default('root') == 'root'

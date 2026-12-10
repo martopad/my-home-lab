@@ -179,3 +179,6 @@ ds41_guard_config:
 # Gentoo ebuild repository synced over git (portage_gentoo_git role; run explicitly:
 # site.yaml --tags portage_git, see ansible/portage_git.yaml). No-op once converted.
 portage_gentoo_git_managed: true
+
+# GRUB EFI refresh hook (grub_efi_refresh role): grub-install both EFI images after every sys-boot/grub install.
+grub_efi_refresh_managed: true

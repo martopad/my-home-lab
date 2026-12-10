@@ -63,3 +63,8 @@ storage_array_uuid: 00000000-0000-0000-0000-000000000000
 # Gentoo ebuild repository synced over git (portage_gentoo_git role; run explicitly:
 # site.yaml --tags portage_git, see ansible/portage_git.yaml). No-op once converted.
 portage_gentoo_git_managed: true
+
+# GRUB EFI refresh hook (grub_efi_refresh role): grub-install both EFI images after every sys-boot/grub install.
+# The images live under EFI/gentoo and EFI/BOOT on this box.
+grub_efi_refresh_managed: true
+grub_efi_refresh_bootloader_id: "gentoo"

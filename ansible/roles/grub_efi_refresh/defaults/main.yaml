@@ -1,0 +1,18 @@
+---
+# Refresh GRUB's EFI images and modules after every sys-boot/grub install (gate: grub_efi_refresh_managed).
+#
+# Gentoo's kernel-install flow (installkernel's grub USE flag) only regenerates grub.cfg. After a
+# sys-boot/grub upgrade the copies GRUB actually boots from (the ESP images and the modules in
+# /boot/grub) stay at the old version until grub-install runs, and nothing runs it. This role installs a
+# post_pkg_postinst hook in /etc/portage/bashrc that runs grub-install for both EFI images, in the same run
+# because both load their modules from /boot/grub. Root-gated: needs a root connection.
+#
+# Gate off = the role is inert. Set it in the host's host_vars file.
+grub_efi_refresh_managed: false
+
+# Where the EFI System Partition is mounted. The hook warns (and does not fail the emerge) when it is not.
+grub_efi_refresh_efi_directory: "/efi"
+
+# The \EFI\<id>\grubx64.efi image's directory name (the second image is always the removable-media
+# \EFI\BOOT\BOOTX64.EFI). Use the directory the box already has: GRUB on the m5 boxes, gentoo on un100d03.
+grub_efi_refresh_bootloader_id: "GRUB"
