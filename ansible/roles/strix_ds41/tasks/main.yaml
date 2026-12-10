@@ -56,6 +56,18 @@
     - (strix_ds41_pair_role | default('none')) == 'rank1'
     - ansible_user | default('prod') != 'root'
 
+- name: Render the engine build script (run by hand, see docs/local-ai/ds41.md)
+  ansible.builtin.template:
+    src: strix-ds41-build.sh.j2
+    dest: /home/prod/strix-ds41-build.sh
+    owner: prod
+    group: prod
+    mode: "0755"
+  when:
+    - (strix_ds41_managed | default(false)) | bool
+    - (strix_ds41_pair_role | default('none')) in ['rank0', 'rank1']
+    - ansible_user | default('prod') != 'root'
+
 # ---------------- ROOT LAYER ----------------
 
 - name: Deploy the /dev/tbstream udev perms rule

@@ -1,0 +1,101 @@
+#!/bin/bash
+# Managed by Ansible (role strix_ds41). Builds the DS41 engine from source on this box.
+#
+# Not run by the playbook: building takes ~10 min and loads the CPUs. Run it by hand on BOTH
+# boxes (the ranks must run the same build), then point strix_ds41_engine_build_dir at the
+# result and re-run the role. See docs/local-ai/ds41.md ("Building the engine").
+#
+#   JOBS=32 ~/strix-ds41-build.sh
+#
+# What it does: a bind-mount build (no image bake) inside the pair's base image, which carries
+# the ROCm SDK. Source trees stay on the host:
+#   {{ strix_ds41_engine_src_dir }}   engine @ {{ strix_ds41_engine_rev[:8] }}, build/ = output
+#   {{ strix_ds41_trellis_src_dir }}    trellis @ {{ strix_ds41_trellis_rev[:8] }} (prebuilt libstrix_trellis.a, not rebuilt here)
+#   {{ strix_ds41_build_logs_dir }}   logs
+#
+# hipBLASLt is switched OFF on purpose. The engine's CMake auto-detects it and links it, but the
+# libhipblaslt.so in the base image has no loadable gfx1151 device code, so a binary that links
+# it aborts at HIP init ("Cannot retrieve Static function, error: 218"). It only backs an opt-in
+# FP16 prefill route that we do not use. The script refuses to finish if a binary still needs it.
+set -euo pipefail
+
+BASE_IMG="{{ strix_ds41_image }}"
+ENGINE="{{ strix_ds41_engine_src_dir }}"
+SEED="{{ strix_ds41_build_seed_dir }}"      # optional local clone to borrow git objects from
+REPO="{{ strix_ds41_engine_repo }}"
+ENGINE_REV="${ENGINE_REV:-{{ strix_ds41_engine_rev }}}"
+TRELLIS="{{ strix_ds41_trellis_src_dir }}"
+TRELLIS_REV="{{ strix_ds41_trellis_rev }}"
+TRELLIS_LIB="build-a345/libstrix_trellis.a"  # relative to $TRELLIS
+LOGS="{{ strix_ds41_build_logs_dir }}"
+JOBS="${JOBS:-{{ strix_ds41_build_jobs }}}"   # HIP compiles are memory hungry; stay at or below nproc
+TARGETS="strix-deepseek41-serve strix-deepseek41-rank strix-tokenize strix-ds41-prepare-load strix-dist-host-exchange-bench"
+mkdir -p "$LOGS"
+HOST="$(hostname)"
+
+echo "==> [$HOST] source trees"
+if [ ! -d "$ENGINE/.git" ]; then
+  if [ -d "$SEED/.git" ]; then
+    git clone --quiet --local "$SEED" "$ENGINE"
+    git -C "$ENGINE" remote set-url origin "$REPO"
+  else
+    git clone --quiet "$REPO" "$ENGINE"
+  fi
+fi
+git -C "$ENGINE" fetch --quiet origin
+git -C "$ENGINE" checkout --quiet "$ENGINE_REV"
+echo "  engine @ $(git -C "$ENGINE" rev-parse HEAD)"
+[ -f "$TRELLIS/$TRELLIS_LIB" ] || { echo "MISSING trellis archive $TRELLIS/$TRELLIS_LIB"; exit 3; }
+[ "$(git -C "$TRELLIS" rev-parse HEAD)" = "$TRELLIS_REV" ] || {
+  echo "trellis is at $(git -C "$TRELLIS" rev-parse HEAD), expected $TRELLIS_REV"; exit 3; }
+echo "  trellis @ $(git -C "$TRELLIS" rev-parse --short HEAD)"
+
+echo "==> [$HOST] podman run: DEEPSEEK41 engine build (bind mounts), -j$JOBS"
+podman run --rm -i \
+  -e JOBS="$JOBS" -e TARGETS="$TARGETS" -e TRELLIS_LIB="$TRELLIS_LIB" -e HOST="$HOST" \
+  -e ENGINE_SHA="$(git -C "$ENGINE" rev-parse HEAD)" -e TRELLIS_SHA="$(git -C "$TRELLIS" rev-parse HEAD)" \
+  -v "$ENGINE":/build/strix-engine-lab \
+  -v "$TRELLIS":/build/strix-trellis-a345 \
+  -v "$LOGS":/logs \
+  "$BASE_IMG" \
+  bash -s <<'INNER'
+set -euo pipefail
+SDK="{{ strix_ds41_build_sdk_dir }}"
+cd /build/strix-engine-lab
+cmake -S . -B build -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_HIP_COMPILER="$SDK/lib/llvm/bin/amdclang++" \
+  -DCMAKE_HIP_ARCHITECTURES=gfx1151 \
+  -DCMAKE_PREFIX_PATH="$SDK" \
+  -DSTRIX_ENABLE_HIP_RUNTIME=ON \
+  -DSTRIX_USE_OPENSSL_SHA256=ON \
+  -DSTRIX_FAMILY_DEEPSEEK41=ON \
+  -DBUILD_TESTING=OFF \
+  -DSTRIX_HIPBLASLT_LIBRARY=/nonexistent/hipblaslt-disabled \
+  -DSTRIX_DS41_TRELLIS=ON \
+  -DSTRIX_DS41_TRELLIS_API=dense_r1 \
+  -DSTRIX_DS41_TRELLIS_LIBRARY="/build/strix-trellis-a345/$TRELLIS_LIB" \
+  -DSTRIX_DS41_TRELLIS_INCLUDE_DIR=/build/strix-trellis-a345/include 2>&1 | tee "/logs/$HOST-engine-cmake.log"
+# shellcheck disable=SC2086  # TARGETS is a space separated list on purpose
+ninja -C build -j "$JOBS" $TARGETS 2>&1 | tee -a "/logs/$HOST-engine-build.log"
+
+echo "==> hipBLASLt must not be linked (it aborts at HIP init on this image)"
+for b in $TARGETS; do
+  if readelf -d "build/$b" | grep -q -i hipblaslt; then
+    echo "FAIL: build/$b links hipBLASLt"; exit 4
+  fi
+done
+echo "ok: no binary needs hipBLASLt"
+
+# Provenance next to the binaries; compare the sha256 lines between the two boxes.
+{
+  echo "built $(date -u +%FT%TZ) on $HOST, -j$JOBS"
+  echo "engine $ENGINE_SHA"
+  echo "trellis $TRELLIS_SHA"
+  (cd build && sha256sum $TARGETS)
+} > build/BUILD-RECEIPT
+cat build/BUILD-RECEIPT
+./build/strix-deepseek41-serve --help 2>&1 | head -3
+echo STRIX-DS41-BUILD-OK
+INNER
+echo "==> [$HOST] build OK; artifacts under $ENGINE/build (BUILD-RECEIPT), logs under $LOGS"

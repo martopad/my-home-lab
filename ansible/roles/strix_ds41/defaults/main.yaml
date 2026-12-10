@@ -52,7 +52,9 @@ strix_ds41_bin_serve: "/build/strix-engine-lab/build/strix-deepseek41-serve"
 #
 # Engine pin: hyukudan/strix-halo-engine-lab 24f3c7da (2026-12-10, CI green on
 # hosts only), built in /home/prod/strix-engine-lab-24f3c7da on both boxes
-# (trellis a34516bf, same flags as upstream's scripts/pair/ds41-pair). Over the
+# (trellis a34516bf; upstream's flags except hipBLASLt, see BUILD NOTE; built with
+# the strix-ds41-build.sh this role deploys, see "Building the engine" in
+# docs/local-ai/ds41.md). Over the
 # previous pin it brings the lockstep prefix commit (the two ranks can no
 # longer keep different prefix-cache entries after a host allocation or disk
 # read fails on one of them) and the dispatch keepalive / eager decode channel
@@ -69,7 +71,25 @@ strix_ds41_bin_serve: "/build/strix-engine-lab/build/strix-deepseek41-serve"
 # built in /home/prod/strix-engine-lab-next/build: set this back, re-run the
 # role, and (the older engine has no --serve-route) set strix_ds41_serve_route
 # to "" so the flag is not rendered.
-strix_ds41_engine_build_dir: "/home/prod/strix-engine-lab-24f3c7da/build"
+strix_ds41_engine_build_dir: "{{ strix_ds41_engine_src_dir }}/build"
+
+# Engine build (~/strix-ds41-build.sh, rendered from these; run by hand on both
+# boxes, never by the playbook). Bumping the engine = change the rev and the
+# src dir here, run the script on both boxes, check BUILD-RECEIPT matches, then
+# re-run the role. Keep the previous src dir around as the rollback.
+strix_ds41_engine_repo: "https://github.com/hyukudan/strix-halo-engine-lab.git"
+strix_ds41_engine_rev: "24f3c7da68ef99c85ca2a3ecae264e7a3f40b498"
+strix_ds41_engine_src_dir: "/home/prod/strix-engine-lab-24f3c7da"
+# Optional local clone whose git objects seed a first clone (saves the download).
+strix_ds41_build_seed_dir: "/home/prod/strix-engine-lab-next"
+# Trellis: prebuilt libstrix_trellis.a, checked out at this exact commit.
+strix_ds41_trellis_src_dir: "/home/prod/strix-trellis-a345"
+strix_ds41_trellis_rev: "a34516bf91b9c66166bf6d3678d10fc68d6c122c"
+strix_ds41_build_logs_dir: "/home/prod/ds41-build-logs-24f3c7da"
+# ninja -j default; override per run with JOBS=N. HIP compiles are memory hungry.
+strix_ds41_build_jobs: 20
+# ROCm SDK inside the base image (the compiler and CMake prefix).
+strix_ds41_build_sdk_dir: "/opt/python/lib/python3.14/site-packages/_rocm_sdk_devel"
 
 # The main model FILE (the serve resolver's root; the overlay/trellis/drafter
 # are auto-discovered from its dir + pinned by the STRIX_DS41_* env below).
