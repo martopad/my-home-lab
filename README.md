@@ -7,7 +7,7 @@ Ansible for my home lab, one repository and one entry point (`ansible/site.yaml`
 | local AI | the desktop and the two Strix Halo boxes (`vllm`) | `ansible/local_ai.yaml` | llama-swap, opencode, the Strix Halo model pool, DeepSeek V4.1 Flash | [docs/local-ai](docs/local-ai/README.md) |
 | storage server | the NAS (`homelab`) | `ansible/storage_server.yaml` | bcachefs pool, NFS, Samba, dhcpcd as the only network manager | [docs/server](docs/server/README.md) |
 
-Both target Gentoo. The roles are in `ansible/roles/`, the model catalog and defaults of the local-AI group in
+Both target Gentoo; every host syncs its Gentoo tree over git, see [docs/portage-git.md](docs/portage-git.md). The roles are in `ansible/roles/`, the model catalog and defaults of the local-AI group in
 `ansible/group_vars/vllm.yaml`.
 
 ## Site configuration

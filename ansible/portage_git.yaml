@@ -1,0 +1,25 @@
+---
+# Gentoo ebuild repository over git on every Gentoo host (portage_gentoo_git role).
+# Inventory: NOT in this repo; pass the private one with -i (see site.yaml).
+#
+# Tagged `never`: a routine run (site.yaml, prod connection on the m5ai boxes,
+# which have no sudo) must not touch /etc/portage. Run it explicitly with
+# --tags portage_git. The gate (portage_gentoo_git_managed) comes from each
+# host's host_vars; the CLI only carries the connection:
+#
+#   # the two pool boxes: root connection
+#   ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml site.yaml --tags portage_git \
+#     -l m5ai01,m5ai02 -e ansible_user=root -e ansible_private_key_file=$ROOT_KEY [--check --diff]
+#   # the NAS: the storage play already connects as root
+#   ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml site.yaml --tags portage_git \
+#     -l un100d03 -u root [--check --diff]
+#   # this desktop (local connection, sudo): add -K if sudo asks for a password
+#   ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml site.yaml --tags portage_git \
+#     -l localhost -K [--check --diff]
+#
+# Hosts that are already git report so and change nothing.
+- name: Gentoo ebuild repository over git
+  hosts: all
+  roles:
+    - role: portage_gentoo_git
+      tags: [never, portage_git]

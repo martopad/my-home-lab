@@ -1,0 +1,21 @@
+---
+# The Gentoo ebuild repository ('gentoo') synced over git instead of rsync.
+# Gate: portage_gentoo_git_managed (host_vars; true on every Gentoo host of
+# this lab). Already-converted hosts are a no-op.
+portage_gentoo_git_managed: false
+portage_gentoo_git_location: /var/db/repos/gentoo
+# Where the old rsync tree is parked. Outside /var/db/repos on purpose
+# (portage may auto-discover repos below it) and on the same filesystem, so
+# the move is instant. Delete it by hand once the conversion is verified.
+portage_gentoo_git_backup: /var/db/gentoo.rsync-backup
+# The 'sync' (metadata-carrying) mirror: the raw gentoo.git mirrors lack the
+# metadata, GLSAs and news. IPv6-only hosts: use
+# https://anongit.gentoo.org/git/repo/sync/gentoo.git
+portage_gentoo_git_uri: https://github.com/gentoo-mirror/gentoo.git
+# Needed for the signature check of the git sync
+# (sync-git-verify-commit-signature, on by default for the gentoo repo).
+portage_gentoo_git_packages:
+  - dev-vcs/git
+  - app-eselect/eselect-repository
+  - app-crypt/gnupg
+  - sec-keys/openpgp-keys-gentoo-release

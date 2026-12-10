@@ -1,0 +1,151 @@
+---
+# Convert the Gentoo ebuild repository from rsync to git, following
+# https://wiki.gentoo.org/wiki/Portage_with_Git, with `eselect repository`.
+#
+# Differences from the wiki, on purpose:
+#  * No `eselect repository remove -f gentoo`: on a stock box 'gentoo' is not
+#    in repos.conf (portage's built-in default supplies it), so `remove`
+#    would only error — and with -f it would delete the old tree instead of
+#    parking it as a backup.
+#  * The old tree is moved to portage_gentoo_git_backup first (the wiki's
+#    troubleshooting step): `git clone` refuses a non-empty directory.
+#  * `eselect repository add` only WRITES the config (a new sub-file when
+#    /etc/portage/repos.conf is a directory, appended to it when it is a
+#    single file); the clone is the `emaint sync` that follows.
+#
+# Idempotent: when the tree already has a .git and portage reports
+# sync-type git, nothing happens. Gated on portage_gentoo_git_managed.
+# Needs root: run with a root connection (the m5ai boxes' prod user has no
+# sudo) or as a sudo-capable user (localhost). See portage_git.yaml.
+#
+# If a step fails after the old tree was moved, the rescue puts it back.
+
+- name: Convert the gentoo repository to git
+  # become only when not already root (a root connection needs no sudo);
+  # evaluated per task, after fact gathering.
+  become: "{{ ansible_facts['user_id'] != 'root' }}"
+  when:
+    - portage_gentoo_git_managed | bool
+    - ansible_facts.os_family == 'Gentoo'
+  block:
+    - name: Look for a git checkout at the gentoo repository location
+      ansible.builtin.stat:
+        path: "{{ portage_gentoo_git_location }}/.git"
+      register: pgg_git_dir
+
+    - name: Ask portage which sync-type it uses for gentoo
+      ansible.builtin.shell: |
+        set -o pipefail
+        portageq repos_config / | awk '/^\[gentoo\]/{f=1;next} /^\[/{f=0} f && $1=="sync-type"{print $3}'
+      args:
+        executable: /bin/bash
+      register: pgg_sync_type
+      changed_when: false
+      check_mode: false # read-only: dry-runs should see the real state
+
+    - name: Work out whether the conversion is still needed
+      ansible.builtin.set_fact:
+        pgg_converted: "{{ pgg_git_dir.stat.exists and (pgg_sync_type.stdout | trim) == 'git' }}"
+
+    - name: Report the state
+      ansible.builtin.debug:
+        msg: >-
+          {{ portage_gentoo_git_location }}:
+          {{ 'already git, nothing to do' if pgg_converted
+             else 'rsync (git checkout: ' ~ pgg_git_dir.stat.exists ~ ', sync-type: '
+                  ~ ((pgg_sync_type.stdout | trim) or 'unknown') ~ ') — will be converted' }}
+
+    - name: Convert
+      when: not pgg_converted
+      block:
+        # A concurrent emerge would see the tree vanish for a moment.
+        - name: Refuse to run while emerge or emaint is running
+          ansible.builtin.command: pgrep -x 'emerge|emaint'
+          register: pgg_busy
+          changed_when: false
+          failed_when: pgg_busy.rc == 0
+          check_mode: false
+
+        - name: Refuse when the backup location is already taken
+          ansible.builtin.stat:
+            path: "{{ portage_gentoo_git_backup }}"
+          register: pgg_backup_pre
+          failed_when: pgg_backup_pre.stat.exists
+
+        # sync: no — the tree is about to be replaced, nothing to refresh.
+        - name: Ensure git, eselect-repository and the signature-check tooling
+          community.general.portage:
+            package: "{{ portage_gentoo_git_packages }}"
+            state: present
+
+        - name: Look at the current tree
+          ansible.builtin.stat:
+            path: "{{ portage_gentoo_git_location }}"
+          register: pgg_tree
+
+        - name: Swap the tree for a git clone
+          block:
+            - name: Park the old tree as the backup
+              ansible.builtin.command: >-
+                mv {{ portage_gentoo_git_location | quote }} {{ portage_gentoo_git_backup | quote }}
+              when: pgg_tree.stat.exists
+
+            - name: Register the gentoo repository (git)
+              ansible.builtin.command: >-
+                eselect repository add gentoo git {{ portage_gentoo_git_uri | quote }}
+
+            # The clone (depth 1, commit signature verified).
+            - name: Clone the repository
+              ansible.builtin.command: emaint sync -r gentoo
+
+            - name: Sync again to prove the new setup works
+              ansible.builtin.command: emaint sync -r gentoo
+              changed_when: false
+          rescue:
+            # Only undo when the move happened: otherwise the live tree is
+            # still the original and must not be touched.
+            - name: Did the old tree get parked?
+              ansible.builtin.stat:
+                path: "{{ portage_gentoo_git_backup }}"
+              register: pgg_backup_post
+
+            - name: Drop the half-added repository config
+              ansible.builtin.command: eselect repository remove gentoo
+              failed_when: false
+              when: pgg_backup_post.stat.exists
+
+            - name: Remove any partial clone
+              ansible.builtin.file:
+                path: "{{ portage_gentoo_git_location }}"
+                state: absent
+              when: pgg_backup_post.stat.exists
+
+            - name: Put the old tree back
+              ansible.builtin.command: >-
+                mv {{ portage_gentoo_git_backup | quote }} {{ portage_gentoo_git_location | quote }}
+              when: pgg_backup_post.stat.exists
+
+            - name: Stop — the conversion failed and was rolled back
+              ansible.builtin.fail:
+                msg: >-
+                  Converting gentoo to git failed
+                  ({{ 'old tree restored' if pgg_backup_post.stat.exists else 'old tree was never moved' }});
+                  see the task output above.
+
+        - name: Verify the new setup
+          ansible.builtin.shell: |
+            set -o pipefail
+            test -d {{ portage_gentoo_git_location | quote }}/.git
+            portageq repos_config / | awk '/^\[gentoo\]/{f=1;next} /^\[/{f=0} f && $1=="sync-type"{print $3}' | grep -qx git
+          args:
+            executable: /bin/bash
+          changed_when: false
+          when: not ansible_check_mode
+
+        - name: Remind about the backup
+          ansible.builtin.debug:
+            msg: >-
+              The old rsync tree is parked at {{ portage_gentoo_git_backup }}
+              ({{ 'kept' if pgg_tree.stat.exists else 'there was none' }}). Delete it once the
+              box has been checked: rm -rf {{ portage_gentoo_git_backup }}
+          when: not ansible_check_mode

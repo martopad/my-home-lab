@@ -28,8 +28,9 @@
     - ansible_facts.os_family == 'Gentoo'
 
 # Runs only when the sync said the repo is unknown. 'eselect
-# repository add' registers the repo AND clones the tree; the
-# already-enabled case is tolerated (a repo known by some other
+# repository add' only registers the repo (writes repos.conf) — it
+# does NOT clone; the next run's 'emaint sync' above fetches the tree.
+# The already-enabled case is tolerated (a repo known by some other
 # mechanism but not syncable, e.g. a broken sync-uri).
 - name: Add the stuff overlay via eslect-repository
   ansible.builtin.command: >-
