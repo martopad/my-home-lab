@@ -22,15 +22,28 @@
 # playbook's strix_kernel_policy play with a root connection. Gate off = the
 # role is inert, so a prod-connection run never touches these files.
 
+- name: Is DKMS installed
+  # The m5 boxes no longer carry sys-kernel/dkms (depcleaned 2026-12-10, nothing needed it
+  # once the stock kernels went), and with it /etc/dkms is gone: the allowlist below has
+  # nothing to configure and templating into the missing directory would fail.
+  ansible.builtin.stat:
+    path: /etc/dkms
+  register: strix_kernel_policy_dkms_dir
+  when: (strix_kernel_policy_managed | default(false)) | bool
+
 - name: Deploy the DKMS exclusion allowlist
   # Allowlist regex (unanchored, bash =~): "-gentoo-dist" matches
   # 6.18.62-gentoo-dist-bin AND 7.3.3-gentoo-dist; lab releases do
   # not match. See defaults (strix_kernel_policy_build_exclusive_kernel).
+  # Only when DKMS is installed (/etc/dkms exists); reinstalling dkms brings the
+  # allowlist back on the next run.
   ansible.builtin.template:
     src: dkms-thunderbolt-ibverbs.conf.j2
     dest: "/etc/dkms/{{ strix_kernel_policy_dkms_module }}.conf"
     mode: "0644"
-  when: (strix_kernel_policy_managed | default(false)) | bool
+  when:
+    - (strix_kernel_policy_managed | default(false)) | bool
+    - strix_kernel_policy_dkms_dir.stat.exists | default(false)
 
 - name: Deploy the kernel-install exclusion hook
   ansible.builtin.template:
