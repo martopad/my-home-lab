@@ -35,8 +35,8 @@ strix_ds41_pair_role: none
 # The pair needs the strix-qualified lab kernel for the USB4 STREAM
 # transport (tbstream ring allocation). Keep this pin in lockstep
 # with the kernel the other pair engines boot.
-strix_ds41_release: "7.3.0-rc5-strix-gpu-bosgame-20261111c"
-strix_ds41_grub_default: "Advanced options for Gentoo GNU/Linux>Gentoo GNU/Linux, with Linux 7.3.0-rc5-strix-gpu-bosgame-20261111c"
+strix_ds41_release: "7.3.0-rc5-strix-gpu-bosgame-20261210a"
+strix_ds41_grub_default: "Advanced options for Gentoo GNU/Linux>Gentoo GNU/Linux, with Linux 7.3.0-rc5-strix-gpu-bosgame-20261210a"
 
 # Engine base image + in-container binary. The mm31 base carries the ROCm
 # SDK; the DEEPSEEK41 engine (built out-of-band on this box) is
