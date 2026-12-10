@@ -22,6 +22,9 @@
 #      /etc/default/grub GRUB_DEFAULT pin to the strix lab kernel
 #      (lineinfile + grub-mkconfig handler; one kernel serves every pair
 #      engine).
+#      /etc/portage/bashrc — a post_pkg_postinst hook that runs grub-install for both
+#        ESP images after every sys-boot/grub install (the kernel-install flow never
+#        does).
 #      /etc/dracut.conf.d/server-setup-lvm.conf — generic (hostonly=no)
 #        initramfs with the lvm module, so every kernel-install builds the
 #        same kind of image on both boxes (the root is on LVM).
@@ -113,6 +116,21 @@
       # chroot, it detects the *install host* device stack, not the target.
       hostonly="no"
       add_dracutmodules+=" lvm "
+  when:
+    - (strix_ds41_managed | default(false)) | bool
+    - ansible_user | default('prod') == 'root'
+
+- name: Deploy the sys-boot/grub post-install hook (/etc/portage/bashrc)
+  # kernel-install only regenerates grub.cfg; GRUB's own images and modules go
+  # stale after a sys-boot/grub upgrade until grub-install runs. This hook runs it
+  # for both ESP images right after the package is installed. It has to live in
+  # /etc/portage/bashrc: package.env files are parsed as KEY=value settings, so a
+  # hook function there is a parse error that breaks emerge for the package.
+  # If another role ever needs bashrc, merge the functions into this one file.
+  ansible.builtin.template:
+    src: portage-bashrc.j2
+    dest: /etc/portage/bashrc
+    mode: "0644"
   when:
     - (strix_ds41_managed | default(false)) | bool
     - ansible_user | default('prod') == 'root'

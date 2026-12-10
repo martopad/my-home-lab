@@ -1,0 +1,26 @@
+# Ansible-managed (strix_ds41 role). Portage sources this file for every package phase, so
+# everything below is a function definition guarded by the package it is for.
+#
+# sys-boot/grub: installing the package only replaces /usr/lib/grub and the tools. The copies
+# GRUB actually boots from (the ESP images and the modules in /boot/grub) stay at the old
+# version until grub-install runs, and nothing in Gentoo's kernel-install flow does that.
+# Both ESP images (\EFI\{{ strix_ds41_grub_bootloader_id }}\ and the removable-media
+# \EFI\BOOT\BOOTX64.EFI fallback) load their modules from /boot/grub, so refresh BOTH in the
+# same run. --no-nvram leaves the firmware boot entries alone; grub.cfg is not touched.
+# LVM_SUPPRESS_FD_WARNINGS hides the harmless "file descriptor leaked on vgs" notices that
+# come from the descriptors Portage leaves open.
+post_pkg_postinst() {
+	[[ ${CATEGORY}/${PN} == sys-boot/grub ]] || return 0
+	[[ ${ROOT:-/} == / ]] || return 0
+	local efi="{{ strix_ds41_grub_efi_directory }}" target
+	if ! mountpoint -q "${efi}"; then
+		ewarn "${efi} is not mounted: GRUB's EFI images and modules were NOT refreshed."
+		ewarn "Mount it and run grub-install for both the bootloader-id and --removable images."
+		return 0
+	fi
+	einfo "Refreshing the GRUB EFI images and modules under ${efi}"
+	for target in "--bootloader-id={{ strix_ds41_grub_bootloader_id }}" "--removable"; do
+		LVM_SUPPRESS_FD_WARNINGS=1 grub-install --target=x86_64-efi --efi-directory="${efi}" "${target}" --no-nvram \
+			|| ewarn "grub-install ${target} failed: re-run it by hand before the next reboot"
+	done
+}

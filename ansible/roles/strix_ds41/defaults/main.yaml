@@ -36,6 +36,10 @@ strix_ds41_pair_role: none
 # transport (tbstream ring allocation). Keep this pin in lockstep
 # with the kernel the other pair engines boot.
 strix_ds41_release: "7.3.0-rc5-strix-gpu-bosgame-20261210a"
+# ESP mount point and bootloader id the sys-boot/grub post-install hook passes to
+# grub-install (both m5 boxes mount the ESP at /efi and use EFI/GRUB).
+strix_ds41_grub_efi_directory: "/efi"
+strix_ds41_grub_bootloader_id: "GRUB"
 strix_ds41_grub_default: "Advanced options for Gentoo GNU/Linux>Gentoo GNU/Linux, with Linux 7.3.0-rc5-strix-gpu-bosgame-20261210a"
 
 # Engine base image + in-container binary. The mm31 base carries the ROCm
