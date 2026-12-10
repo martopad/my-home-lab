@@ -168,9 +168,15 @@ strix_ds41_peer_timeout: 300
 # strix_ds41_model_id variable was removed 2026-11-24.)
 strix_ds41_model_dir: "/home/prod/models/ds41"
 
-# The orchestrator sleeps this long after starting rank1, before rank0's
-# hello handshake (the 389G expert-TP2 rank1 load is slower than mm31's ~47 s).
-strix_ds41_rank1_load_wait_s: 90
+# The orchestrator sleeps this long after starting rank1, before starting rank0.
+# 0 is enough: rank0 retries its hello handshake until --connect-timeout, so it
+# simply waits for rank1 to finish loading. This was 90 s while a cold load took
+# ~435 s (the model file was re-hashed every start); with the hash cache the
+# load is ~33 s per rank and a 90 s head start dominated it. Measured
+# 2026-12-10 (24f3c7da, hash cache mounted): cold load 145.9 s at 90 -> 52.7 s
+# at 0, same output, no handshake retries or errors. Raise it only if rank0
+# ever fails to connect.
+strix_ds41_rank1_load_wait_s: 0
 
 # Container names (rank0 also feeds the llama-swap service unit's ExecStopPost
 # safety net via the catalog's container_name).
