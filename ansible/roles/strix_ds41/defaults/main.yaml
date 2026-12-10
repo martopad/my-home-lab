@@ -50,14 +50,26 @@ strix_ds41_bin_serve: "/build/strix-engine-lab/build/strix-deepseek41-serve"
 # the same path the serve binary expects; the DS41 serve + tokenize live in
 # it).
 #
-# Engine pin: hyukudan/strix-halo-engine-lab db589bf6 (2026-11-25, CI green),
-# built in /home/prod/strix-engine-lab-next on both boxes by
-# ~/ds41-bindmount-build-next.sh (trellis a34516bf, same flags as
-# upstream's scripts/pair/ds41-pair). It adds DS41 temperature sampling on
-# the pair (#966, DSpark stays lossless); a request without temperature
-# still decodes greedy. ROLLBACK: the previous pin 02b7e3e0 is still built
-# in /home/prod/strix-engine-lab/build: set this back and re-run the role.
-strix_ds41_engine_build_dir: "/home/prod/strix-engine-lab-next/build"
+# Engine pin: hyukudan/strix-halo-engine-lab 24f3c7da (2026-12-10, CI green on
+# hosts only), built in /home/prod/strix-engine-lab-24f3c7da on both boxes
+# (trellis a34516bf, same flags as upstream's scripts/pair/ds41-pair). Over the
+# previous pin it brings the lockstep prefix commit (the two ranks can no
+# longer keep different prefix-cache entries after a host allocation or disk
+# read fails on one of them) and the dispatch keepalive / eager decode channel
+# (about 1-3 % decode). A request without temperature still decodes greedy.
+# BUILD NOTE: configure with -DSTRIX_HIPBLASLT_LIBRARY=/nonexistent/hipblaslt-disabled.
+# From 24f3c7da the CMake auto-detects hipBLASLt and links it; the libhipblaslt.so
+# in the strix-mm31 image has no loadable gfx1151 device code, so such a binary
+# aborts at HIP init ("Cannot retrieve Static function, error: 218") before it
+# prints anything. It only backs the opt-in FP16 prefill route, which we do not use.
+# Check a new build with `readelf -d strix-deepseek41-serve | grep hipblaslt` (must be
+# empty) and the serve --print-effective-config preflight before the first load.
+# Both ranks must run the same build: flip this on both boxes together.
+# ROLLBACK: the previous pin db589bf6 (DS41 temperature sampling, #966) is still
+# built in /home/prod/strix-engine-lab-next/build: set this back, re-run the
+# role, and (the older engine has no --serve-route) set strix_ds41_serve_route
+# to "" so the flag is not rendered.
+strix_ds41_engine_build_dir: "/home/prod/strix-engine-lab-24f3c7da/build"
 
 # The main model FILE (the serve resolver's root; the overlay/trellis/drafter
 # are auto-discovered from its dir + pinned by the STRIX_DS41_* env below).
@@ -82,6 +94,17 @@ strix_ds41_cb4: "1"
 # own rank dir (rank0-tp-dup-* / rank1-tp-dup-*).
 strix_ds41_prepared_root: "/home/prod/.cache/strix/ds41-prepared"
 
+# Model-file SHA-256 cache. The engine hashes the whole model file (365.7 GB)
+# on every start unless a digest is cached, keyed on the file's dev/inode/size/
+# mtime/ctime (a changed file is always re-hashed). The containers are --rm, so
+# without this mount the digest is recomputed (and thrown away) on every cold
+# load. Measured 2026-12-10 (24f3c7da): cold load 434.6 s -> 145.9 s with the
+# mount (weights phase 41 s -> 33 s; digests came from the existing host
+# entries). Mounted rw at /hash-cache and selected with
+# STRIX_HASH_CACHE. Rank-local (inodes differ per box); the directory must exist
+# and be writable by prod. Set the engine's STRIX_HASH_CACHE=0 to disable.
+strix_ds41_hash_cache_dir: "/home/prod/.cache/strix-engine/file-sha256"
+
 # Serve config (the verified 512K two-node recipe — the top of the qualified
 # two-node range; see the context-ceiling note). rank0 binds the llama-swap-
 # assigned ${PORT} via --http-port (the router proxies it); the rank1 worker
@@ -92,6 +115,16 @@ strix_ds41_context: 524288
 strix_ds41_slots: 2
 strix_ds41_prefill_path: "device"
 strix_ds41_prefill_rows: "auto"
+# Serve route (--serve-route auto|native|cohort, engine 24f3c7da and later). With
+# the flag absent the engine resolves a launch like ours (no vision, no rows
+# prefill, no session options) to the new cohort route and sets
+# STRIX_DS41_BATCH_ROWS16=1. Cohort has neither the host lease nor the
+# --prefix-reserve-mb check: it takes --prefix-cache-mb as a hard byte budget.
+# "native" keeps the route and step admission of the previous pin. Try cohort
+# only as a separate A/B (and with the cache size re-measured). "" renders no
+# flag, which is what an engine without --serve-route needs (rollback). Both
+# ranks must agree.
+strix_ds41_serve_route: "native"
 # Bounded agent prefix retention (strix-deepseek41-serve). The engine default
 # (--cache-profile agent) caps the prefix cache at 512 MiB/rank, which cannot
 # hold a large multi-turn agent conversation, so every turn re-prefills most
@@ -103,12 +136,17 @@ strix_ds41_prefill_rows: "auto"
 # tokens need ~0.5-0.8 GB/rank.
 # Host-side (does not compete with the iGPU prefill workspace).
 # `--prefix-cache-mb` requires `--prefill-path device` (already set above).
-# NOTE: the engine's host lease caps this at min(requested, 1024) MiB
-# (include/strix/deepseek41_cache_lease.hpp), so 4096 acts as 1024: room for
-# roughly one 500K or two ~300K sessions, not the "5x headroom" assumed earlier.
-# Two concurrent long sessions can evict each other; the disk tier
-# (--prefix-cache-dir) is the lever if that shows up in cached_tokens.
-strix_ds41_prefix_cache_mb: 4096
+# NOTE: through engine db589bf6 the host lease capped this at min(requested,
+# 1024) MiB (include/strix/deepseek41_cache_lease.hpp), so the 4096 once set
+# here really was 1024: room for roughly one 500K or two ~300K sessions, not
+# the "5x headroom" assumed earlier. Engine 24f3c7da grants the requested size
+# in full (never reduced; a lease it cannot grant stops the rank at startup),
+# so the value is now set to the 1024 that was effective, to keep the update
+# like-for-like. Raise it deliberately, watching MemAvailable on both boxes
+# (only ~9 GiB with the pair loaded) and cached_tokens.
+# Two concurrent long sessions can evict each other; a larger cache or the
+# disk tier (--prefix-cache-dir) is the lever if that shows up in cached_tokens.
+strix_ds41_prefix_cache_mb: 1024
 # Memory the engine keeps free before admitting a prefix capture. A capture is
 # admitted only if MemAvailable - reserve >= predicted, where predicted is the
 # host budget (1 GiB) plus the state (about 1.15-1.4 GB in practice). With the

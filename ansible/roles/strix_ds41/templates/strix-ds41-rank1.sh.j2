@@ -20,15 +20,17 @@ case "$1" in
       -v {{ strix_ds41_model_dir }}:/models:ro \
       -v {{ strix_ds41_engine_build_dir }}:/build/strix-engine-lab/build:ro \
       -v {{ strix_ds41_prepared_root }}:/prepared:ro \
+      -v {{ strix_ds41_hash_cache_dir }}:/hash-cache \
       -e STRIX_DS41_OVERLAY={{ strix_ds41_overlay }} -e STRIX_DS41_CB4={{ strix_ds41_cb4 }} \
       -e STRIX_DS41_TRELLIS={{ strix_ds41_trellis }} -e STRIX_DS41_TRELLIS_MIX=head={{ strix_ds41_trellis_mix_head }} \
       -e STRIX_DS41_TRELLIS_SITES={{ strix_ds41_trellis_sites }} -e STRIX_DS41_TRELLIS_DENSE_FULL={{ strix_ds41_trellis_dense_full }} -e STRIX_DS41_TRELLIS_HEADOUT={{ strix_ds41_trellis_headout }} \
       -e STRIX_DS41_PREPARED_ROOT=/prepared \
+      -e STRIX_HASH_CACHE=/hash-cache \
       {{ strix_ds41_image }} \
       {{ strix_ds41_bin_serve }} \
       {{ strix_ds41_main_model }} --rank 1 --transport {{ strix_ds41_transport }} --profile {{ strix_ds41_profile }} \
       --context {{ strix_ds41_context }} --slots {{ strix_ds41_slots }} \
-      --prefill-path {{ strix_ds41_prefill_path }} --prefill-rows {{ strix_ds41_prefill_rows }} \
+      --prefill-path {{ strix_ds41_prefill_path }} --prefill-rows {{ strix_ds41_prefill_rows }}{% if strix_ds41_serve_route %} --serve-route {{ strix_ds41_serve_route }}{% endif %} \
       --prefix-cache-mb {{ strix_ds41_prefix_cache_mb }} \
       --prefix-reserve-mb {{ strix_ds41_prefix_reserve_mb }} \
       --connect-timeout {{ strix_ds41_connect_timeout }} --peer-timeout {{ strix_ds41_peer_timeout }} \
