@@ -2,9 +2,9 @@
 ---
 # m5ai02 — Strix Halo (Ryzen AI MAX+ 395 / Radeon 8060S, gfx1151),
 # 128 GB unified memory, Gentoo, 192.0.2.246 (eno1; Ethernet, DHCP-reserved). Same
-# platform/BIOS as m5ai01; kernel 6.18.62-gentoo-dist-bin (m5ai01 has
-# been on 7.3.3-gentoo-dist since 2026-11-10; the two-box TP2 pooling
-# experiment is verified on both kernels). Second box of the pooling
+# platform/BIOS as m5ai01; both boxes run the lab kernel
+# 7.3.0-rc5-strix-gpu-bosgame-* (sys-kernel/strix-kernel; no stock Gentoo
+# kernel installed since 2026-12-10). Second box of the pooling
 # pair: USB4 inter-domain link (thunderbolt_net) and, for the two-node
 # TP2 engines, an RDMA rail.
 #

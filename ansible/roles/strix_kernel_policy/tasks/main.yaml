@@ -11,8 +11,9 @@
 #     between 40-dkms and 50-depmod/52-dracut so dracut generates
 #     the initramfs from a clean tree (a .ko embedded in the
 #     initramfs re-loads on every boot and survives switch_root).
-#  3. Verification: lab module trees carry no .ko; the distro
-#     kernels keep theirs; the lab initramfs embeds neither the .ko
+#  3. Verification: lab module trees carry no .ko; any distro
+#     kernel keeps its own (none is installed on the m5 boxes since
+#     2026-12-10, so those checks match nothing today); the lab initramfs embeds neither the .ko
 #     nor the load request (zstd-aware: dracut images are
 #     concatenated cpio archives and plain cpio/file only sees the
 #     early-microcode first section).

@@ -6,9 +6,10 @@
 # is a regex ALLOWLIST (bash =~ partial match): `dkms autoinstall`
 # skips this module for any kernel release that does not match, so
 # 40-dkms.install (the kernel-install chain's dkms step) can never
-# build it for a lab kernel. The distro kernels (the -gentoo-dist[-bin]
-# releases) keep building it: the gufo RDMA stack belongs there, and
-# booting back to a distro kernel restores it automatically.
+# build it for a lab kernel. A distro kernel (a -gentoo-dist[-bin]
+# release) would still build it, since the gufo RDMA stack belongs there;
+# none is installed on the m5 boxes since 2026-12-10, so today this
+# allowlist only matters if one is reinstalled by hand.
 #
 # Defense in depth: /etc/kernel/install.d/45-exclude-gufo.install
 # removes any installation that gets through before dracut runs.

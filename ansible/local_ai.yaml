@@ -55,9 +55,11 @@
 # releases, plus a kernel-install hook (/etc/kernel/install.d/
 # 45-exclude-gufo.install) that removes any installation that slips
 # through, running between 40-dkms and 50-depmod/52-dracut so dracut
-# always generates the lab initramfs from a clean module tree. The
-# distro kernels keep the gufo module: booting back restores the gufo
-# stack. Invocation (root connection, CLI gate):
+# always generates the lab initramfs from a clean module tree. Distro
+# (-gentoo-dist) kernels would keep the gufo module, but none is installed
+# on the m5 boxes any more (removed 2026-12-10), so there is no stock
+# kernel to boot back to; the distro-kernel checks are inert until one is
+# reinstalled by hand. Invocation (root connection, CLI gate):
 #   ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml site.yaml \
 #     -l m5ai01,m5ai02 -e ansible_user=root \
 #     -e ansible_private_key_file=$ROOT_KEY \

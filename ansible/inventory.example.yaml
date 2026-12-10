@@ -20,8 +20,9 @@ all:
           ansible_user: prod
           ansible_private_key_file: ~/.ssh/keys/prod-m5ai01
         # Second Strix Halo box (BOSGAME BeyondMax, 128 GB, gfx1151, same
-        # platform/BIOS as m5ai01; kernel 6.18.62-gentoo-dist-bin — m5ai01
-        # moved to 7.3.3-gentoo-dist on 2026-11-10, pooling verified on both).
+        # platform/BIOS as m5ai01; both boxes run the lab kernel
+        # 7.3.0-rc5-strix-gpu-bosgame-* (sys-kernel/strix-kernel, no stock
+        # Gentoo kernel installed since 2026-12-10), pooling verified on both).
         # Target of the two-box pooling
         # experiment (USB4 inter-domain link + TP2 ranks). Dedicated
         # key-only prod account, no sudo — same privilege model as m5ai01
