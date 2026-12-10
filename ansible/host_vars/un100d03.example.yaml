@@ -59,3 +59,7 @@ storages:
     label: "microsd.microsd1" # Micro-SD (use as root drive)
     should_be_part_of_pool: False
 storage_array_uuid: 00000000-0000-0000-0000-000000000000
+
+# Gentoo ebuild repository synced over git (portage_gentoo_git role; run explicitly:
+# site.yaml --tags portage_git, see ansible/portage_git.yaml). No-op once converted.
+portage_gentoo_git_managed: true

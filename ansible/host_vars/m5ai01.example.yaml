@@ -9,11 +9,12 @@
 # world-accessible; /dev/dri/card0 needs the video group (prod is in
 # video+render).
 #
-# Known host quirk (2026-11-08): the resolver (systemd-resolved)
-# cannot resolve distfiles.gentoo.org (other public domains work),
-# which blocks every emerge that downloads distfiles. Workaround in
-# place: a /etc/hosts entry (<public-ip>, added by hand). A proper
-# resolver/DNSSEC fix is better; the hosts line can then be dropped.
+# Former host quirk (2026-11-08): the resolver (systemd-resolved) could
+# not resolve distfiles.gentoo.org, worked around with a hand-added
+# /etc/hosts pin. Dropped 2026-12-10: the resolver answers correctly
+# now and the pinned address had gone dead (emerge timed out). Backup of
+# the old file: /etc/hosts.bak-pre-distfiles-unpin. The huggingface.co
+# pins in /etc/hosts remain (separate resolver quirk).
 
 # iGPU GTT/TTM pool limit, managed by the amd_gtt role
 # (/etc/modprobe.d/ttm.conf).
@@ -174,3 +175,7 @@ ds41_guard_config:
   default_sampling:
     temperature: 1.0
     top_p: 1.0
+
+# Gentoo ebuild repository synced over git (portage_gentoo_git role; run explicitly:
+# site.yaml --tags portage_git, see ansible/portage_git.yaml). No-op once converted.
+portage_gentoo_git_managed: true

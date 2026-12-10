@@ -97,3 +97,7 @@ strix_usb4stream_any_kernel: true   # live since 2026-11-13 (EXPERIMENT A, GLM p
 # other values fall back to the role defaults.
 strix_ds41_managed: true
 strix_ds41_pair_role: rank1
+
+# Gentoo ebuild repository synced over git (portage_gentoo_git role; run explicitly:
+# site.yaml --tags portage_git, see ansible/portage_git.yaml). No-op once converted.
+portage_gentoo_git_managed: true

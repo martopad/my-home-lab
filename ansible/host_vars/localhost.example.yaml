@@ -19,3 +19,7 @@ stuff_overlay_managed: true  # keep the stuff overlay registered + synced
 # portage-managed (sci-misc/llama-swap-265 installed; the role keeps
 # state:present, so it only acts if the package is ever unmerged).
 llama_swap_install: true
+
+# Gentoo ebuild repository synced over git (portage_gentoo_git role; run explicitly:
+# site.yaml --tags portage_git, see ansible/portage_git.yaml). No-op once converted.
+portage_gentoo_git_managed: true
