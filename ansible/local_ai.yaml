@@ -57,6 +57,15 @@
     - role: autofs_nfs
       tags: [autofs_nfs]
 
+# Desktop: NetworkManager is the network manager, so systemd-networkd and its wait-online unit (which times out after ~2 minutes
+# every boot and delays network-online.target) go. Runs only where networkmanager_only_managed is set; needs root, so become.
+- name: Desktop network manager policy
+  hosts: localhost
+  become: true
+  roles:
+    - role: networkmanager_only
+      tags: [networkmanager_only]
+
 # Root-gated play: Strix lab-kernel policy (strix_kernel_policy role). Keeps
 # the gufo RDMA verbs DKMS module out of the lab (strix-gpu-bosgame)
 # kernels: a DKMS allowlist (/etc/dkms/<module>.conf,

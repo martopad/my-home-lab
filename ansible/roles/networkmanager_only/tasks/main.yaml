@@ -1,0 +1,9 @@
+---
+- name: Disable systemd-networkd (NetworkManager is the network manager)
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: false
+  loop:
+    - systemd-networkd.service
+    - systemd-networkd-wait-online.service
+  when: (networkmanager_only_managed | default(false)) | bool

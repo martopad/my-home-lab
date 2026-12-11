@@ -1,0 +1,7 @@
+---
+# Hosts whose network is NetworkManager's: systemd-networkd manages no link there, so its wait-online unit waits for
+# a link it will never have and holds network-online.target back for ~2 minutes on every boot (it times out). Gate:
+# networkmanager_only_managed. Takes effect at the next boot; it does not stop anything that runs now (use
+# `systemctl reset-failed systemd-networkd-wait-online` to clear the failed state of the last boot). The storage
+# server does the same job in configure_network, where dhcpcd is the manager.
+networkmanager_only_managed: false
