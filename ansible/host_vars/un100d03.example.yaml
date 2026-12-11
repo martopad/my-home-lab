@@ -72,9 +72,10 @@ grub_efi_refresh_managed: true
 grub_efi_refresh_bootloader_id: "gentoo"
 
 # Host firewall (role firewall; ansible/firewall.yaml --tags firewall, see docs/firewall.md in my-home-lab).
-# audit = log what enforce would drop and accept it; switch to enforce after watching `journalctl -k | grep fw-audit`.
+# enforce: everything no rule allows is logged (`fw-drop:`) and dropped. Soaked in audit mode 2026-12-11 (DS41 cold load, NFS,
+# autofs: its mounts pin vers=4.2,proto=tcp so they no longer probe rpcbind or UDP/2049). Back to audit: set `audit`, re-run the role.
 firewall_managed: true
-firewall_mode: audit
+firewall_mode: enforce
 firewall_ssh_from: "{{ lab_desktop_ips }}"
 # nfs_client_ips: the machines that mount the export (observed 2026-12-11: only the desktop). The firewall opens
 # 2049/tcp for them (NFSv4 only: mountd/statd/rpcbind stay closed). nfs_exports above still say `*` (review H2):
