@@ -36,3 +36,11 @@ firewall_transitional_llmnr: true
 firewall_llmnr_reply_from: ["{{ lab_nas_ip }}"]
 # The desktop also resolves un100d03 over IPv6 link-local (seen in the first audit run): accept those replies too.
 firewall_llmnr_reply_from6: ["fe80::/10"]
+
+# qBittorrent (Session\Port in ~/.config/qBittorrent/qBittorrent.conf): peers connect IN on this port, over TCP and UDP
+# (uTP, DHT). Open to any source, because torrent peers are anyone. Without it enforce still lets downloads work (they
+# connect out) but nobody can connect to you, which means poor seeding. If you change the port in qBittorrent, change it here.
+# It only matters while qBittorrent runs: the router still has to forward the port (UPnP) for peers from the internet.
+firewall_rules:
+  - { name: qbittorrent-tcp, proto: tcp, ports: [36896], from: ["0.0.0.0/0"], from6: ["::/0"] }
+  - { name: qbittorrent-udp, proto: udp, ports: [36896], from: ["0.0.0.0/0"], from6: ["::/0"] }
