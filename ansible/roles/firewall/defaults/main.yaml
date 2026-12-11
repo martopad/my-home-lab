@@ -58,6 +58,9 @@ firewall_rollback_seconds: 300
 
 firewall_rules_dir: /etc/nftables/rules
 
+# Where the revert helper is installed (the dead-man switch runs it).
+firewall_revert_bin: /usr/local/sbin/fw-revert
+
 # true: conf.d fragments nobody declared in this run are deleted. Only safe on a run that includes every
 # role that contributes fragments (not with --tags or -l of a subset), so it is off by default; the report
 # lists undeclared fragments either way.

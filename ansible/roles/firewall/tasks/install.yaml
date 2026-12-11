@@ -1,0 +1,16 @@
+---
+# nftables comes with the Strix boxes and the desktop; the NAS has no nft binary.
+
+- name: Is nft there
+  ansible.builtin.shell: command -v nft
+  register: firewall_nft
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Install nftables
+  community.general.portage:
+    package: net-firewall/nftables
+    getbinpkg: true
+    state: present
+  when: firewall_nft.rc != 0

@@ -1,0 +1,24 @@
+---
+# Informational: listening sockets that no rule opens. In enforce mode the LAN cannot reach them.
+
+- name: Listening sockets
+  ansible.builtin.command: ss -H -tuln
+  register: firewall_ss
+  changed_when: false
+  check_mode: false
+
+- name: What the staged rules open (proto/port)
+  ansible.builtin.set_fact:
+    firewall_open_json: >-
+      {% set ns = namespace(l=[]) %}{% for r in firewall_staged | default([]) %}{% for p in r.ports | default([]) %}{% set ns.l = ns.l + [r.proto ~ '/' ~ p] %}{% endfor %}{% endfor %}{{ ns.l | to_json }}
+
+- name: What listens on a non-loopback address (proto/port)
+  ansible.builtin.set_fact:
+    firewall_listen_json: >-
+      {% set ns = namespace(l=[]) %}{% for line in firewall_ss.stdout_lines %}{% set f = line.split() %}{% set local = f[4] %}{% set addr = local.rsplit(':', 1)[0] %}{% set port = local.rsplit(':', 1)[1] %}{% if not (addr.startswith('127.') or addr == '[::1]') and not (f[0] == 'udp' and port == '68') %}{% set ns.l = ns.l + [f[0] ~ '/' ~ port] %}{% endif %}{% endfor %}{{ ns.l | unique | to_json }}
+
+- name: Listening, but no rule opens it
+  ansible.builtin.debug:
+    msg: >-
+      {{ (firewall_listen_json | from_json) | difference(firewall_open_json | from_json) | sort | join(', ') | default('nothing', true) }}
+      {{ '(blocked from the LAN once firewall_mode is enforce)' if firewall_mode == 'enforce' else '(reachable now: firewall_mode is audit)' }}

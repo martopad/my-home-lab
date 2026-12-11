@@ -1,0 +1,93 @@
+---
+# The load itself, included from apply.yaml only when something needs loading (and never in check mode).
+# Kept in its own file so that condition sits on the include: meta tasks ignore `when`, and under a block-level
+# `when` the reset_connection below would warn.
+
+- name: Load, prove a new connection works, keep or revert
+  block:
+    - name: Dry run of the whole rule set in the kernel
+      ansible.builtin.command: "nft -c -f {{ firewall_rules_dir }}/main.nft"
+      changed_when: false
+
+    - name: Remove a stale dead-man switch
+      ansible.builtin.command: systemctl stop fw-rollback.timer fw-rollback.service
+      changed_when: false
+      failed_when: false
+
+    - name: Forget a failed one
+      ansible.builtin.command: systemctl reset-failed fw-rollback.timer fw-rollback.service
+      changed_when: false
+      failed_when: false
+
+    - name: Arm the dead-man switch
+      ansible.builtin.command: >-
+        systemd-run --on-active={{ firewall_rollback_seconds }}s --unit=fw-rollback
+        --description="firewall dead-man switch"
+        {{ firewall_revert_bin }} {{ firewall_rules_dir }}
+      changed_when: true
+
+    - name: Load the rule set
+      ansible.builtin.command: systemctl reload-or-restart nftables.service
+      changed_when: true
+
+    # meta tasks ignore `when`; on a local connection this is a no-op.
+    - name: Drop the connection that survived the load
+      ansible.builtin.meta: reset_connection
+
+    - name: A new connection must come up
+      ansible.builtin.wait_for_connection:
+        timeout: 30
+        sleep: 2
+      when: (ansible_connection | default('ssh')) != 'local'
+
+    - name: And the host must answer on it
+      ansible.builtin.ping:
+      when: (ansible_connection | default('ssh')) != 'local'
+
+    - name: Disarm the dead-man switch
+      ansible.builtin.command: systemctl stop fw-rollback.timer
+      changed_when: true
+
+    - name: Is the rule set loaded at boot
+      ansible.builtin.command: systemctl is-enabled nftables.service
+      register: firewall_boot
+      changed_when: false
+      failed_when: false
+
+    - name: Load the rule set at every boot
+      ansible.builtin.command: systemctl enable nftables.service
+      changed_when: true
+      when: firewall_boot.stdout | trim != 'enabled'
+
+    - name: Keep this rule set as the last good one
+      ansible.builtin.shell: |
+        set -e
+        cd {{ firewall_rules_dir }}
+        rm -rf last-good
+        mkdir -m 0700 last-good
+        cp -a main.nft last-good/main.nft
+        cp -a conf.d last-good/conf.d
+        echo {{ firewall_hash.stdout | trim }} > .applied
+      args:
+        executable: /bin/bash
+      changed_when: true
+
+  rescue:
+    - name: Revert now, when the host can still be reached
+      ansible.builtin.command: "{{ firewall_revert_bin }} {{ firewall_rules_dir }}"
+      changed_when: true
+      failed_when: false
+      ignore_unreachable: true
+
+    - name: Disarm the dead-man switch
+      ansible.builtin.command: systemctl stop fw-rollback.timer
+      changed_when: false
+      failed_when: false
+      ignore_unreachable: true
+
+    - name: The load failed
+      ansible.builtin.fail:
+        msg: >-
+          The firewall load failed or the new connection did not come up; the last good rule set was restored (or the
+          firewall removed, on a first rollout). If the host is unreachable, fw-revert does the same within
+          {{ firewall_rollback_seconds }} s; at the console: {{ firewall_revert_bin }} {{ firewall_rules_dir }}.

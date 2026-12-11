@@ -1,0 +1,64 @@
+---
+# Refuse to continue when the run could lock Ansible out or cannot write the rule files.
+
+- name: Which uid does this run have on the host
+  ansible.builtin.command: id -u
+  register: firewall_uid
+  changed_when: false
+  check_mode: false
+
+- name: The rule files belong to root
+  ansible.builtin.assert:
+    that: firewall_uid.stdout | trim == '0'
+    quiet: true
+    fail_msg: >-
+      The firewall role needs root on the host (prod has no sudo). Connect as root:
+      -e ansible_user=root -e ansible_private_key_file=$ROOT_KEY
+      (the desktop runs with become).
+
+- name: The SSH rules can only be left out where nothing is reached over SSH
+  ansible.builtin.assert:
+    that: (firewall_ssh_from | length + firewall_ssh_from6 | length) > 0
+    quiet: true
+    fail_msg: >-
+      firewall_ssh_from is empty. This host is reached over SSH, and a default-drop firewall without an SSH rule
+      locks Ansible out. List the address(es) you connect from (the desktop).
+  when: (ansible_connection | default('ssh')) != 'local'
+
+- name: The address this run connects from
+  ansible.builtin.shell: 'echo "${SSH_CLIENT%% *}"'
+  register: firewall_client
+  changed_when: false
+  check_mode: false
+  when: (ansible_connection | default('ssh')) != 'local'
+
+- name: That address must be allowed to open SSH
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_python_interpreter | default('python3') }}"
+      - -c
+      - |
+        import ipaddress, sys
+        a = ipaddress.ip_address(sys.argv[1].split('%')[0])
+        nets = [n for n in sys.argv[2:] if (':' in n) == (a.version == 6)]
+        sys.exit(0 if any(a in ipaddress.ip_network(n, strict=False) for n in nets) else 1)
+      - "{{ firewall_client.stdout | trim }}"
+      - "{{ firewall_ssh_from + firewall_ssh_from6 }}"
+  register: firewall_client_ok
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: (ansible_connection | default('ssh')) != 'local'
+
+- name: Do not lock yourself out
+  ansible.builtin.assert:
+    that:
+      - firewall_client.stdout | trim | length > 0
+      - firewall_client_ok.rc == 0
+    quiet: true
+    fail_msg: >-
+      This run connects from {{ firewall_client.stdout | default('?') | trim }}, which is not in firewall_ssh_from /
+      firewall_ssh_from6 ({{ firewall_ssh_from + firewall_ssh_from6 }}). After the load the host would refuse it.
+      Connect from an address on the list (for the NAS: its IPv4 address as ansible_host, not an IPv6 link-local
+      name), or add the address.
+  when: (ansible_connection | default('ssh')) != 'local'

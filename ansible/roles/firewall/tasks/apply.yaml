@@ -1,0 +1,55 @@
+---
+# Load the rule files, safely. Skipped when what is on disk is what is already loaded (a hash of main.nft and
+# every fragment is stored after a good load) and nftables.service is active. Never runs in check mode.
+#
+#   1. nft -c on the whole rule set, in the kernel (the error names the bad fragment). Nothing is changed yet.
+#   2. Arm the dead-man switch: in firewall_rollback_seconds fw-revert puts the last good rule set back.
+#   3. Load (the flush and the includes are ONE nft transaction, as in the stock unit).
+#   4. Open a NEW connection: the old one survives the load by the `established` rule (and a ControlPersist
+#      master would hide a lock-out), so reset_connection first, then wait_for_connection and ping.
+#   5. Only then disarm the switch, enable the unit at boot and remember this rule set as the last good one.
+# When a step fails and the host is still reachable, the rescue reverts at once; when it is not, the switch does.
+
+- name: Install the revert helper
+  ansible.builtin.copy:
+    src: fw-revert
+    dest: "{{ firewall_revert_bin }}"
+    mode: "0700"
+    owner: root
+    group: root
+
+- name: Hash of the rule files on disk (skeleton, then fragments in name order)
+  ansible.builtin.shell: |
+    { cat {{ firewall_rules_dir }}/main.nft; find {{ firewall_rules_dir }}/conf.d -type f -name '*.nft' | LC_ALL=C sort | xargs -r cat; } | sha256sum | cut -d' ' -f1
+  args:
+    executable: /bin/bash
+  register: firewall_hash
+  changed_when: false
+  check_mode: false
+
+- name: Hash of the rule set that was loaded last
+  ansible.builtin.shell: cat {{ firewall_rules_dir }}/.applied 2>/dev/null || true
+  register: firewall_applied
+  changed_when: false
+  check_mode: false
+
+- name: Is nftables.service active
+  ansible.builtin.command: systemctl is-active nftables.service
+  register: firewall_unit
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Does anything need loading
+  ansible.builtin.set_fact:
+    firewall_needs_load: "{{ firewall_hash.stdout | trim != firewall_applied.stdout | trim or firewall_unit.stdout | trim != 'active' }}"
+
+- name: Say what the load would do
+  ansible.builtin.debug:
+    msg: "{{ 'The rule files on disk differ from the loaded rule set (or nftables.service is not active): they would be loaded.' if firewall_needs_load else 'The loaded rule set is the one on disk.' }}"
+
+- name: Load the rule set
+  ansible.builtin.include_tasks: load.yaml
+  when:
+    - firewall_needs_load | bool
+    - not ansible_check_mode

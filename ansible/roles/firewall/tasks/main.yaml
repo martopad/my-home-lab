@@ -12,6 +12,14 @@
         quiet: true
         fail_msg: "firewall_mode must be audit or enforce, not {{ firewall_mode }}"
 
+    - name: The connection and the privileges allow a safe load
+      ansible.builtin.include_tasks: guard.yaml
+      when: not firewall_render_only | bool
+
+    - name: nftables is installed
+      ansible.builtin.include_tasks: install.yaml
+      when: not firewall_render_only | bool
+
     - name: Assemble this role's own rules (ssh, transitional LLMNR, host_vars firewall_rules)
       ansible.builtin.set_fact:
         firewall_own_rules: >-
@@ -78,3 +86,13 @@
         state: absent
       loop: "{{ firewall_undeclared }}"
       when: firewall_purge | bool
+
+    - name: Load the rule set, with a dead-man switch and a fresh-connection check
+      ansible.builtin.include_tasks: apply.yaml
+      when: not firewall_render_only | bool
+
+    - name: Report the listeners no rule opens
+      ansible.builtin.include_tasks: report.yaml
+      when:
+        - not firewall_render_only | bool
+        - firewall_report | bool

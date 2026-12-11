@@ -1,0 +1,19 @@
+#!/bin/sh
+# Dead-man switch for the firewall role: put the last known-good rule set back, or switch the firewall
+# off when there is none. Started by `systemd-run --on-active` right before a load and cancelled by the
+# role once a NEW ssh connection has worked; also called by the role when the load fails.
+# usage: fw-revert [RULES_DIR]          (default /etc/nftables/rules)
+D=${1:-/etc/nftables/rules}
+NFT=$(command -v nft || echo /usr/sbin/nft)
+logger -t fw-revert "reverting the firewall in $D"
+if [ -f "$D/last-good/main.nft" ]; then
+    rm -rf "$D/conf.d.bad"
+    [ -d "$D/conf.d" ] && mv "$D/conf.d" "$D/conf.d.bad"
+    cp -a "$D/last-good/conf.d" "$D/conf.d" && cp -a "$D/last-good/main.nft" "$D/main.nft" &&
+        "$NFT" "flush ruleset; include \"$D/main.nft\"" && { logger -t fw-revert "last good rule set restored"; exit 0; }
+fi
+# nothing to go back to (first rollout) or it would not load: no firewall, and none at the next boot either
+"$NFT" flush ruleset
+systemctl disable nftables.service >/dev/null 2>&1
+logger -t fw-revert "firewall removed; nftables.service disabled"
+exit 0
