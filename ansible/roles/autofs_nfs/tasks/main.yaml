@@ -1,0 +1,30 @@
+---
+# NFS automounts (autofs map file, gate: autofs_nfs_managed). See defaults/main.yaml.
+
+- name: The map needs its file name and at least one mount
+  ansible.builtin.assert:
+    that:
+      - autofs_nfs_map_file is defined
+      - autofs_nfs_mounts is defined
+      - autofs_nfs_mounts | length > 0
+      - autofs_nfs_mounts | map(attribute='server') | select('match', '^[0-9.]+$') | list | length == autofs_nfs_mounts | length
+    fail_msg: >-
+      set autofs_nfs_map_file and autofs_nfs_mounts (name, server as an IPv4 ADDRESS, export) in the host's host_vars
+  when: (autofs_nfs_managed | default(false)) | bool
+
+- name: Write the autofs map
+  ansible.builtin.template:
+    src: map.j2
+    dest: "{{ autofs_nfs_map_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: reload autofs
+  when: (autofs_nfs_managed | default(false)) | bool
+
+- name: autofs is enabled and running
+  ansible.builtin.service:
+    name: autofs
+    enabled: true
+    state: started
+  when: (autofs_nfs_managed | default(false)) | bool

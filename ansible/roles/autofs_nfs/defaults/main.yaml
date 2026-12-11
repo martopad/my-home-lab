@@ -1,0 +1,23 @@
+---
+# NFS automounts for a workstation (autofs). Gate: autofs_nfs_managed (host_vars). Gate off = role is inert.
+# Owns ONE autofs map file; /etc/autofs/auto.master must already point at it, for example
+#   /mnt/automount /etc/autofs/example.misc --timeout=60 --ghost
+# and this role does not touch it. Run it on the desktop with become (play "Desktop NFS automounts" in local_ai.yaml):
+#   ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml local_ai.yaml -l localhost --tags autofs_nfs
+
+autofs_nfs_managed: false
+
+# The map file the role writes (REQUIRED in host_vars when managed).
+# autofs_nfs_map_file: /etc/autofs/example.misc
+
+# The mounts: key is the directory name under the autofs mount point, server is an ADDRESS (not a name: the NAS name
+# resolves only through LLMNR, review H4), export is the path on the server.
+# autofs_nfs_mounts:
+#   - { name: Videos, server: 192.0.2.10, export: /data/Videos }
+
+# Mount options. vers=4.2 pins NFSv4 (the server's only needed port is 2049/tcp). proto=tcp is NOT optional with a
+# default-drop firewall on the server: without it autofs probes the server's rpcbind (111, tcp and udp) before every
+# fresh mount, the firewall drops that, and each mount stalls until the probe times out.
+autofs_nfs_options: "vers=4.2,proto=tcp,rw,soft"
+
+autofs_nfs_header: "Mounts for my local machine."

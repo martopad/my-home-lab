@@ -48,6 +48,15 @@
     - role: opencode
       tags: [opencode]
 
+# Desktop NFS automounts (autofs_nfs role): the autofs map the desktop mounts the NAS shares from. Runs only on a host that sets
+# autofs_nfs_managed in its host_vars (the desktop); needs root, so it escalates with become.
+- name: Desktop NFS automounts
+  hosts: localhost
+  become: true
+  roles:
+    - role: autofs_nfs
+      tags: [autofs_nfs]
+
 # Root-gated play: Strix lab-kernel policy (strix_kernel_policy role). Keeps
 # the gufo RDMA verbs DKMS module out of the lab (strix-gpu-bosgame)
 # kernels: a DKMS allowlist (/etc/dkms/<module>.conf,

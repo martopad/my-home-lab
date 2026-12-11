@@ -1,0 +1,7 @@
+---
+# reload, not restart: a restart would unmount everything that is not busy and drop the open mounts.
+- name: reload autofs
+  ansible.builtin.service:
+    name: autofs
+    state: reloaded
+  when: not ansible_check_mode

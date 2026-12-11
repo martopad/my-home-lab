@@ -1,0 +1,5 @@
+# {{ autofs_nfs_header }}
+
+{% for m in autofs_nfs_mounts %}
+{{ m.name }}{{ "\t" if (m.name | length) >= 8 else "\t\t" }}-fstype=nfs,{{ autofs_nfs_options }} {{ m.server }}:{{ m.export }}
+{% endfor %}
