@@ -1,0 +1,70 @@
+---
+# Host firewall: nftables, one `inet` table, default-drop inbound (root-gated, gate: firewall_managed).
+#
+# Layout on the host (firewall_rules_dir):
+#   main.nft        skeleton: base input chain, typed ICMP, DHCP, `jump services`, final log + drop
+#   conf.d/*.nft    one fragment per service, `add rule inet filter services ...`; main.nft includes them all
+# The stock nftables.service (Gentoo, systemd) loads main.nft before the network comes up.
+#
+# Who writes fragments:
+#   - this role: ssh (firewall_ssh_from), the transitional LLMNR rules, and firewall_rules (host_vars);
+#   - roles that run as root, from their own tasks/firewall.yaml via
+#       include_role: {name: firewall, tasks_from: rule} with the variable firewall_rule (schema below).
+#     `prod`-side services (llama-swap, the DS41 launchers) cannot write to /etc: list them in firewall_rules.
+#
+# Run it with a ROOT connection, one host at a time (see ansible/firewall.yaml and docs/firewall.md).
+
+firewall_managed: false
+
+# audit:   the final rule logs and ACCEPTS what no rule allows ("fw-audit: " in the kernel log).
+# enforce: the final rule logs and DROPS it ("fw-drop: ").
+# Start every host in audit, watch the log across normal use, then enforce.
+firewall_mode: audit
+
+# Who may open SSH here (REQUIRED, non-empty, on every host reached over SSH: the play asserts that the
+# address you connect from is in it, so a bad list cannot lock Ansible out). IPv4 addresses/CIDRs;
+# firewall_ssh_from6 is the IPv6 list and stays empty unless you need it. Leave both empty on a host
+# without sshd (the desktop).
+firewall_ssh_from: []
+firewall_ssh_from6: []
+firewall_ssh_port: 22
+
+# Extra service rules, same schema as firewall_rule:
+#   name    [a-z0-9_-]+, becomes conf.d/<prio>-<name>.nft
+#   proto   tcp | udp
+#   ports   list of destination ports        } exactly one of these two
+#   sports  list of SOURCE ports             }
+#   from    list of IPv4 addresses/CIDRs     } at least one of these two: a rule can never be
+#   from6   list of IPv6 addresses/CIDRs     } "open to everyone" by leaving a line out
+#   prio    optional, two digits, default 50 (file order only; every rule is an accept)
+firewall_rules: []
+
+# While a box still resolves names through LLMNR (the NAS is reached as `un100d03`), a drop policy breaks
+# it from both sides. true renders fragment 10-llmnr.nft:
+#   firewall_llmnr_reply_from   hosts whose unicast LLMNR replies this box accepts (the desktop: the NAS)
+#   firewall_llmnr_serve_from   networks whose LLMNR queries this box answers (the NAS: the LAN)
+# Turn it off again once the NAS is addressed by IP and LLMNR is disabled (review H4).
+firewall_transitional_llmnr: false
+firewall_llmnr_reply_from: []
+firewall_llmnr_serve_from: []
+
+firewall_icmp_echo_rate: "10/second"
+firewall_log_rate: "6/minute"
+firewall_log_burst: 10
+
+# Dead-man switch: this long after the load, fw-revert puts the last good rule set back (or removes the
+# firewall when there is none). It is cancelled only after a NEW ssh connection works.
+firewall_rollback_seconds: 300
+
+firewall_rules_dir: /etc/nftables/rules
+
+# true: conf.d fragments nobody declared in this run are deleted. Only safe on a run that includes every
+# role that contributes fragments (not with --tags or -l of a subset), so it is off by default; the report
+# lists undeclared fragments either way.
+firewall_purge: false
+
+# Print the listening sockets that no rule covers (informational).
+firewall_report: true
+
+# Render the files and stop: no package, no guard on the connection, no load. For scripts/check-firewall.sh.
+firewall_render_only: false

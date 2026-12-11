@@ -1,0 +1,48 @@
+#!/usr/sbin/nft -f
+# Managed by Ansible (role firewall). Local edits are overwritten.
+# Mode: {{ firewall_mode }}{% if firewall_mode == 'audit' %}  (nothing is blocked: unmatched traffic is logged as "fw-audit: " and accepted){% endif %}
+
+flush ruleset
+
+table inet filter {
+    # Service fragments in conf.d/ add their accept rules here.
+    chain services { }
+
+    chain input {
+        type filter hook input priority filter; policy drop;
+
+        ct state established,related accept
+        ct state invalid drop
+        iifname "lo" accept
+
+        # ICMP is typed, not blanket: path-MTU discovery and neighbour discovery must work; echo is rate-limited.
+        ip protocol icmp icmp type { destination-unreachable, time-exceeded, parameter-problem } accept
+        ip protocol icmp icmp type echo-request limit rate {{ firewall_icmp_echo_rate }} accept
+        ip6 nexthdr icmpv6 icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem } accept
+        ip6 nexthdr icmpv6 icmpv6 type echo-request limit rate {{ firewall_icmp_echo_rate }} accept
+        ip6 nexthdr icmpv6 icmpv6 type { nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } ip6 hoplimit 255 accept
+        ip6 saddr fe80::/10 icmpv6 type { mld-listener-query, mld-listener-report, mld2-listener-report } accept
+
+        # DHCP replies are not "established" (the server answers from another address), so they need their own rules.
+        udp sport 67 udp dport 68 accept
+        ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept
+
+        jump services
+
+        # Whatever is left: broadcast and multicast silently, the rest logged (rate-limited) and then dropped.
+        meta pkttype { broadcast, multicast } counter drop
+        limit rate {{ firewall_log_rate }} burst {{ firewall_log_burst }} packets log prefix "{{ 'fw-audit: ' if firewall_mode == 'audit' else 'fw-drop: ' }}"
+        counter {{ 'accept' if firewall_mode == 'audit' else 'drop' }}
+    }
+
+    # None of these hosts routes, and rootless podman does not use this hook.
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+    }
+
+    chain output {
+        type filter hook output priority filter; policy accept;
+    }
+}
+
+include "{{ firewall_rules_dir }}/conf.d/*.nft"

@@ -1,0 +1,10 @@
+# Managed by Ansible (role firewall): {{ firewall_rule.name }}. Local edits are overwritten.
+{% set _ports = firewall_rule.ports | default([]) %}
+{% set _match = (firewall_rule.proto ~ ' dport { ' ~ (_ports | join(', ')) ~ ' }') if _ports
+                else (firewall_rule.proto ~ ' sport { ' ~ (firewall_rule.sports | join(', ')) ~ ' }') %}
+{% if firewall_rule.from | default([]) | length > 0 %}
+add rule inet filter services ip saddr { {{ firewall_rule.from | join(', ') }} } {{ _match }} accept comment "{{ firewall_rule.name }}"
+{% endif %}
+{% if firewall_rule.from6 | default([]) | length > 0 %}
+add rule inet filter services ip6 saddr { {{ firewall_rule.from6 | join(', ') }} } {{ _match }} accept comment "{{ firewall_rule.name }}"
+{% endif %}

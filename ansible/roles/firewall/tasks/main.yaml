@@ -1,0 +1,80 @@
+---
+# Host firewall (nftables), gate: firewall_managed. See defaults/main.yaml and docs/firewall.md.
+# Order: assemble this role's own rules -> render main.nft and one fragment per rule -> (optionally purge
+# undeclared fragments). Fragments staged earlier in the play by other roles (tasks_from: rule) are kept.
+
+- name: Firewall
+  when: (firewall_managed | default(false)) | bool
+  block:
+    - name: The mode is audit or enforce
+      ansible.builtin.assert:
+        that: firewall_mode in ['audit', 'enforce']
+        quiet: true
+        fail_msg: "firewall_mode must be audit or enforce, not {{ firewall_mode }}"
+
+    - name: Assemble this role's own rules (ssh, transitional LLMNR, host_vars firewall_rules)
+      ansible.builtin.set_fact:
+        firewall_own_rules: >-
+          {{
+            ([{'name': 'ssh', 'prio': '00', 'proto': 'tcp', 'ports': [firewall_ssh_port],
+               'from': firewall_ssh_from, 'from6': firewall_ssh_from6}]
+              if (firewall_ssh_from | length + firewall_ssh_from6 | length) > 0 else [])
+            + ([{'name': 'llmnr-replies', 'prio': '10', 'proto': 'udp', 'sports': [5355],
+                 'from': firewall_llmnr_reply_from}]
+              if firewall_transitional_llmnr and firewall_llmnr_reply_from | length > 0 else [])
+            + ([{'name': 'llmnr-queries', 'prio': '10', 'proto': 'udp', 'ports': [5355],
+                 'from': firewall_llmnr_serve_from, 'from6': ['fe80::/10']}]
+              if firewall_transitional_llmnr and firewall_llmnr_serve_from | length > 0 else [])
+            + firewall_rules
+          }}
+
+    - name: The rule directory exists
+      ansible.builtin.file:
+        path: "{{ firewall_rules_dir }}"
+        state: directory
+        mode: "0700"
+        owner: "{{ omit if firewall_render_only else 'root' }}"
+        group: "{{ omit if firewall_render_only else 'root' }}"
+
+    - name: Write the skeleton (main.nft)
+      ansible.builtin.template:
+        src: main.nft.j2
+        dest: "{{ firewall_rules_dir }}/main.nft"
+        mode: "0600"
+        owner: "{{ omit if firewall_render_only else 'root' }}"
+        group: "{{ omit if firewall_render_only else 'root' }}"
+
+    - name: Write one fragment per rule
+      ansible.builtin.include_tasks: rule.yaml
+      vars:
+        firewall_rule: "{{ item }}"
+      loop: "{{ firewall_own_rules }}"
+      loop_control:
+        label: "{{ item.name | default('?') }}"
+
+    - name: Which fragments are on disk
+      ansible.builtin.find:
+        paths: "{{ firewall_rules_dir }}/conf.d"
+        patterns: "*.nft"
+      register: firewall_on_disk
+
+    - name: Fragments no role declared in this run
+      ansible.builtin.set_fact:
+        firewall_undeclared: >-
+          {{ firewall_on_disk.files | map(attribute='path') | map('basename')
+             | difference(firewall_staged | default([]) | map(attribute='file') | list) | list }}
+
+    - name: Say which fragments nobody declared
+      ansible.builtin.debug:
+        msg: >-
+          {{ firewall_undeclared | length }} fragment(s) in {{ firewall_rules_dir }}/conf.d were not declared in this run:
+          {{ firewall_undeclared | join(', ') }}.
+          {{ 'They are deleted now (firewall_purge).' if firewall_purge | bool else 'They stay (a partial run may simply not have included their role). Delete them with -e firewall_purge=true on a full run.' }}
+      when: firewall_undeclared | length > 0
+
+    - name: Delete undeclared fragments
+      ansible.builtin.file:
+        path: "{{ firewall_rules_dir }}/conf.d/{{ item }}"
+        state: absent
+      loop: "{{ firewall_undeclared }}"
+      when: firewall_purge | bool
