@@ -184,11 +184,12 @@ portage_gentoo_git_managed: true
 grub_efi_refresh_managed: true
 
 # Host firewall (role firewall; run as root: ansible/firewall.yaml --tags firewall -l m5ai01 -e ansible_user=root ...).
-# audit = log what enforce would drop and accept it; switch to enforce after a full DS41 cold load looks clean.
+# enforce: everything no rule allows is logged (`fw-drop:`) and dropped. Soaked in audit mode with a full DS41 cold load
+# (2026-12-11): only a mistyped port and the router's NetBIOS queries. Back to audit: set `audit`, re-run the role.
 # SSH from the desktop only: m5ai02 made no SSH login here in the 7 days before 2026-12-11 (the box-to-box relay
 # paths are idle); add its address while you use them.
 firewall_managed: true
-firewall_mode: audit
+firewall_mode: enforce
 firewall_ssh_from: "{{ lab_desktop_ips }}"
 # llama-swap runs as prod and cannot ship its own rule. The engine (5899) and ds41-guard (5900) listen on
 # 127.0.0.1 only and need none.
