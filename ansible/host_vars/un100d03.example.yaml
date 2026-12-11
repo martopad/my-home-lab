@@ -41,7 +41,8 @@ samba_exports:
     # NFS clients write as.
     dir_owner: "1000"
     dir_group: "1000"
-    dir_mode: "0777"
+    # 0755: only USER (uid 1000, the SMB login and the NFS client) writes here; keep nfs_export_dir_mode the same (role default).
+    dir_mode: "0755"
     # force_user/force_group are not needed: a login acts as USER (uid 1000) and guests as nobody.
 # Minisforum UN100D sata controller does not play well with "med_power_with_dipm".
 # It has something to do with Intel Rapid Storage Technology(IRST).
