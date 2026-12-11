@@ -3,9 +3,9 @@
 all:
   vars:
     # LAN addresses the host firewall (role firewall, docs/firewall.md in my-home-lab) keys its rules on.
-    # The desktop has two DHCP leases on enp7s0 (dhcpcd and NetworkManager are both active), so both are listed:
-    # trim this to ONE address once only one client is left and the router reserves it.
-    lab_desktop_ips: [192.0.2.185, 192.0.2.183]
+    # The desktop is NetworkManager's lease on enp7s0 (dhcpcd was disabled there on 2026-12-11; it had given the NIC a
+    # second address, .183). Reserve it on the router (MAC aa:bb:cc:dd:ee:ff): until then it can still change.
+    lab_desktop_ips: [192.0.2.185]
     lab_nas_ip: 192.0.2.156
   children:
     vllm:
