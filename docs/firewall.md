@@ -50,7 +50,10 @@ firewall_rules:                      # prod-side services
 ```
 
 The storage server also needs `nfs_client_ips` (the machines that mount the export; use the same list in `nfs_exports`
-instead of `*`). Samba's rule follows `samba_hosts_allow`. All variables are documented in
+instead of `*`). The NFS server role serves NFSv4 only (`nfs_v3_enabled: false`, the default): `/etc/nfs.conf` says
+`vers3=n` and rpcbind and statd are masked, so nothing listens on port 111. Clients must mount with `vers=4.2,proto=tcp`
+(role `autofs_nfs` does, for autofs): without `proto=tcp` autofs probes rpcbind on every fresh mount and the firewall's
+drop makes each mount stall. Samba's rule follows `samba_hosts_allow`. All variables are documented in
 `ansible/roles/firewall/defaults/main.yaml`.
 
 ### Audit and enforce

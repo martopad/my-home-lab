@@ -44,3 +44,12 @@ firewall_llmnr_reply_from6: ["fe80::/10"]
 firewall_rules:
   - { name: qbittorrent-tcp, proto: tcp, ports: [36896], from: ["0.0.0.0/0"], from6: ["::/0"] }
   - { name: qbittorrent-udp, proto: udp, ports: [36896], from: ["0.0.0.0/0"], from6: ["::/0"] }
+
+# NFS automounts of the NAS shares (autofs_nfs role, ansible/local_ai.yaml, --tags autofs_nfs). The map file is the one
+# /etc/autofs/auto.master points at (the master line itself is not managed). The options (vers=4.2,proto=tcp) are the role
+# default: proto=tcp stops autofs from probing the NAS's rpcbind, which its firewall drops.
+autofs_nfs_managed: true
+autofs_nfs_map_file: /etc/autofs/USER.misc
+autofs_nfs_mounts:
+  - { name: Videos, server: "{{ lab_nas_ip }}", export: /data/Videos }
+  - { name: Pictures, server: "{{ lab_nas_ip }}", export: /data/Pictures }

@@ -5,10 +5,11 @@ is_samba: True
 # Address comes from dhcpcd; systemd-networkd is unused (see docs/server/network-online-delay.md).
 network_via_dhcpcd: True
 mount_point: /export/storage/pool1
-nfs_exports: [
-  "{{ mount_point }} *(insecure,no_subtree_check,rw,sync,crossmnt,fsid=0)",
-  "{{ mount_point }}/data *(insecure,no_subtree_check,rw,sync)"
-]
+# Exported to the machines in nfs_client_ips only (review H2); the firewall opens 2049/tcp for the same list.
+# nfs_client_ips is defined further down, with the firewall data.
+nfs_exports:
+  - "{{ mount_point }} {{ nfs_client_ips | map('regex_replace', '$', '(insecure,no_subtree_check,rw,sync,crossmnt,fsid=0)') | join(' ') }}"
+  - "{{ mount_point }}/data {{ nfs_client_ips | map('regex_replace', '$', '(insecure,no_subtree_check,rw,sync)') | join(' ') }}"
 # The one SMB client is the phone (Wi-Fi, address reserved on the router, MAC randomization off for the home SSID).
 # smb.conf `hosts allow` and the firewall's 445 rule both follow this line: add another client's address here.
 samba_hosts_allow: "127.0.0.1 192.0.2.46"
@@ -78,8 +79,8 @@ firewall_managed: true
 firewall_mode: enforce
 firewall_ssh_from: "{{ lab_desktop_ips }}"
 # nfs_client_ips: the machines that mount the export (observed 2026-12-11: only the desktop). The firewall opens
-# 2049/tcp for them (NFSv4 only: mountd/statd/rpcbind stay closed). nfs_exports above still say `*` (review H2):
-# change them to this list, then both agree.
+# 2049/tcp for them (NFSv4 only: mountd/statd/rpcbind stay closed), and nfs_exports above export to the same list.
+# NFSv3 is off (role default nfs_v3_enabled: false): no rpcbind, no statd.
 nfs_client_ips: "{{ lab_desktop_ips }}"
 # The SMB rule follows samba_hosts_allow (445/tcp from its IPv4 addresses; NetBIOS stays closed).
 # The desktop still finds this box by name (LLMNR). A drop policy breaks LLMNR, so answer its queries while that lasts;
