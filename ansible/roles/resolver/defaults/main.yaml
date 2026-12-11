@@ -1,0 +1,8 @@
+---
+# DNS resolver policy for systemd-resolved (root-gated, gate: resolver_managed). Gate off = role is inert.
+# LLMNR (UDP/TCP 5355) lets ANY device on the LAN answer "who is <name>?", so a name that resolves through it can be
+# spoofed (review H4). The lab reaches its hosts by address (inventory ansible_host, ~/.ssh/config HostName), and the
+# router answers real DNS. Run with the playbook resolver.yaml (--tags resolver, never part of a routine run).
+resolver_managed: false
+resolver_llmnr: "no"      # yes | no | resolve (answer nothing, still ask) -- quoted: a bare `no` is a YAML boolean
+resolver_mdns: ""         # empty: leave mDNS (5353) as it is; "no" turns it off the same way

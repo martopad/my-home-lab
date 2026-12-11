@@ -1,0 +1,27 @@
+---
+# systemd-resolved drop-in (gate: resolver_managed). A drop-in, not an edit of resolved.conf, so a package update
+# never overwrites it and other drop-ins (for example no-dnssec.conf) stay as they are.
+- name: resolved drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/resolved.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: (resolver_managed | default(false)) | bool
+
+- name: LLMNR (and optionally mDNS) policy
+  ansible.builtin.copy:
+    dest: /etc/systemd/resolved.conf.d/10-lab-resolver.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by Ansible (role resolver).
+      [Resolve]
+      LLMNR={{ resolver_llmnr }}
+      {% if resolver_mdns | length > 0 %}
+      MulticastDNS={{ resolver_mdns }}
+      {% endif %}
+  notify: restart systemd-resolved
+  when: (resolver_managed | default(false)) | bool
