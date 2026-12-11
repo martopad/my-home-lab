@@ -6,10 +6,13 @@ is_samba: True
 network_via_dhcpcd: True
 mount_point: /export/storage/pool1
 # Exported to the machines in nfs_client_ips only (review H2); the firewall opens 2049/tcp for the same list.
-# nfs_client_ips is defined further down, with the firewall data.
+# No `insecure`: a client must connect from a reserved port (<1024), as the Linux mount of the desktop does.
+# The root (fsid=0) is NOT read-only: both exports are on the one bcachefs, NFS picks the export by filesystem, and `ro`
+# on the root made /data read-only too (tried 2026-12-11, reverted). Restricting a path inside one filesystem is not
+# possible with no_subtree_check; the client list is the restriction.
 nfs_exports:
-  - "{{ mount_point }} {{ nfs_client_ips | map('regex_replace', '$', '(insecure,no_subtree_check,rw,sync,crossmnt,fsid=0)') | join(' ') }}"
-  - "{{ mount_point }}/data {{ nfs_client_ips | map('regex_replace', '$', '(insecure,no_subtree_check,rw,sync)') | join(' ') }}"
+  - "{{ mount_point }} {{ nfs_client_ips | map('regex_replace', '$', '(rw,no_subtree_check,sync,crossmnt,fsid=0)') | join(' ') }}"
+  - "{{ mount_point }}/data {{ nfs_client_ips | map('regex_replace', '$', '(no_subtree_check,rw,sync)') | join(' ') }}"
 # The one SMB client is the phone (Wi-Fi, address reserved on the router, MAC randomization off for the home SSID).
 # smb.conf `hosts allow` and the firewall's 445 rule both follow this line: add another client's address here.
 samba_hosts_allow: "127.0.0.1 192.0.2.46"
@@ -86,3 +89,4 @@ nfs_client_ips: "{{ lab_desktop_ips }}"
 
 # LLMNR off (resolver role, resolver.yaml --tags resolver; review H4). Hosts are reached by address.
 resolver_managed: true
+resolver_mdns: "no"   # mDNS (5353) is not used here either
