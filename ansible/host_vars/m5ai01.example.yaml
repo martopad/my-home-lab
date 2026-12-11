@@ -193,4 +193,4 @@ firewall_ssh_from: "{{ lab_desktop_ips }}"
 # llama-swap runs as prod and cannot ship its own rule. The engine (5899) and ds41-guard (5900) listen on
 # 127.0.0.1 only and need none.
 firewall_rules:
-  - { name: llama-swap, proto: tcp, ports: [8000], from: "{{ lab_desktop_ips }}" }
+  - { name: llama-swap, proto: tcp, ports: ["{{ llama_swap_port }}"], from: "{{ lab_desktop_ips }}" }

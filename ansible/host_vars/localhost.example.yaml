@@ -26,7 +26,7 @@ portage_gentoo_git_managed: true
 
 # Host firewall (role firewall; the desktop runs with become: ansible/firewall.yaml --tags firewall -l localhost).
 # No sshd here, so no SSH rule: nothing is allowed in. Start in audit and watch what the desktop really needs
-# (`journalctl -k | grep fw-audit`) before enforcing. llama-swap's 8000 is not opened: the local opencode and
+# (`journalctl -k | grep fw-audit`) before enforcing. llama-swap's port (llama_swap_port) is not opened: the local opencode and
 # opencode-pod reach it over loopback (review H3).
 firewall_managed: true
 firewall_mode: audit
