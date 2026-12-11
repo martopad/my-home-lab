@@ -30,12 +30,6 @@ portage_gentoo_git_managed: true
 # opencode-pod reach it over loopback (review H3).
 firewall_managed: true
 firewall_mode: enforce
-# The NAS answers the desktop's LLMNR queries with unicast replies, which a drop policy does not let in.
-# Remove together with the NAS's firewall_llmnr_serve_from once nothing resolves un100d03 by name and LLMNR is off.
-firewall_transitional_llmnr: true
-firewall_llmnr_reply_from: ["{{ lab_nas_ip }}"]
-# The desktop also resolves un100d03 over IPv6 link-local (seen in the first audit run): accept those replies too.
-firewall_llmnr_reply_from6: ["fe80::/10"]
 
 # qBittorrent (Session\Port in ~/.config/qBittorrent/qBittorrent.conf): peers connect IN on this port, over TCP and UDP
 # (uTP, DHT). Open to any source, because torrent peers are anyone. Without it enforce still lets downloads work (they
@@ -53,3 +47,10 @@ autofs_nfs_map_file: /etc/autofs/USER.misc
 autofs_nfs_mounts:
   - { name: Videos, server: "{{ lab_nas_ip }}", export: /data/Videos }
   - { name: Pictures, server: "{{ lab_nas_ip }}", export: /data/Pictures }
+
+# LLMNR off (resolver role, resolver.yaml --tags resolver): any LAN device can answer an LLMNR query, so names resolved that way can be
+# spoofed (review H4). Hosts are reached by address; ~/.ssh/config has the HostName lines.
+resolver_managed: true
+
+# NetworkManager manages the NIC; systemd-networkd manages nothing and its wait-online unit timed out after ~2 min on every boot.
+networkmanager_only_managed: true

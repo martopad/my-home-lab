@@ -112,3 +112,6 @@ grub_efi_refresh_managed: true
 firewall_managed: true
 firewall_mode: enforce
 firewall_ssh_from: "{{ lab_desktop_ips + [pool_m5ai01_ip] }}"
+
+# LLMNR off (resolver role, resolver.yaml --tags resolver; review H4). Hosts are reached by address.
+resolver_managed: true

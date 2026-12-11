@@ -83,7 +83,6 @@ firewall_ssh_from: "{{ lab_desktop_ips }}"
 # NFSv3 is off (role default nfs_v3_enabled: false): no rpcbind, no statd.
 nfs_client_ips: "{{ lab_desktop_ips }}"
 # The SMB rule follows samba_hosts_allow (445/tcp from its IPv4 addresses; NetBIOS stays closed).
-# The desktop still finds this box by name (LLMNR). A drop policy breaks LLMNR, so answer its queries while that lasts;
-# remove with the desktop's firewall_llmnr_reply_from once nothing resolves un100d03 by name and LLMNR is off.
-firewall_transitional_llmnr: true
-firewall_llmnr_serve_from: ["192.0.2.0/24"]
+
+# LLMNR off (resolver role, resolver.yaml --tags resolver; review H4). Hosts are reached by address.
+resolver_managed: true
