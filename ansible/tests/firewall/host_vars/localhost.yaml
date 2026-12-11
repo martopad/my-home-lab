@@ -3,3 +3,4 @@ firewall_managed: true
 firewall_mode: enforce
 firewall_transitional_llmnr: true
 firewall_llmnr_reply_from: ["192.0.2.156"]
+firewall_llmnr_reply_from6: ["fe80::/10"]

@@ -28,8 +28,8 @@
                'from': firewall_ssh_from, 'from6': firewall_ssh_from6}]
               if (firewall_ssh_from | length + firewall_ssh_from6 | length) > 0 else [])
             + ([{'name': 'llmnr-replies', 'prio': '10', 'proto': 'udp', 'sports': [5355],
-                 'from': firewall_llmnr_reply_from}]
-              if firewall_transitional_llmnr and firewall_llmnr_reply_from | length > 0 else [])
+                 'from': firewall_llmnr_reply_from, 'from6': firewall_llmnr_reply_from6}]
+              if firewall_transitional_llmnr and (firewall_llmnr_reply_from | length + firewall_llmnr_reply_from6 | length) > 0 else [])
             + ([{'name': 'llmnr-queries', 'prio': '10', 'proto': 'udp', 'ports': [5355],
                  'from': firewall_llmnr_serve_from, 'from6': ['fe80::/10']}]
               if firewall_transitional_llmnr and firewall_llmnr_serve_from | length > 0 else [])

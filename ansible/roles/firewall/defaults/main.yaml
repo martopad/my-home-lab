@@ -46,6 +46,7 @@ firewall_rules: []
 # Turn it off again once the NAS is addressed by IP and LLMNR is disabled (review H4).
 firewall_transitional_llmnr: false
 firewall_llmnr_reply_from: []
+firewall_llmnr_reply_from6: []   # IPv6 sources of those replies (LLMNR also answers from fe80::/10)
 firewall_llmnr_serve_from: []
 
 firewall_icmp_echo_rate: "10/second"

@@ -94,7 +94,8 @@ sudo asks for a password).
   The role's report warns when an interface carries more than one global IPv4 address.
 - Be able to reach a console (the Strix boxes are headless).
 - While a box is still found by name over LLMNR, set `firewall_transitional_llmnr: true` (see the defaults): a drop
-  policy breaks the unicast replies on the desktop and the queries on the NAS. Remove it once the NAS is addressed by IP
+  policy breaks the unicast replies on the desktop (IPv4 from `firewall_llmnr_reply_from`, IPv6 link-local from
+  `firewall_llmnr_reply_from6`) and the queries on the NAS. Remove it once the NAS is addressed by IP
   and LLMNR is off.
 
 ### What a load does
