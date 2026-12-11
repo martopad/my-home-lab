@@ -69,5 +69,10 @@ firewall_purge: false
 # Print the listening sockets that no rule covers (informational).
 firewall_report: true
 
+# Whether this run goes over SSH, so the guard checks the address it connects from ($SSH_CLIENT) against
+# firewall_ssh_from and apply reopens the connection to prove a NEW one works. Local connections (the
+# desktop) skip both. Only the tests override it.
+firewall_check_client: "{{ (ansible_connection | default('ssh')) != 'local' }}"
+
 # Render the files and stop: no package, no guard on the connection, no load. For scripts/check-firewall.sh.
 firewall_render_only: false

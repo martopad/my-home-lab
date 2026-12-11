@@ -38,11 +38,11 @@
       ansible.builtin.wait_for_connection:
         timeout: 30
         sleep: 2
-      when: (ansible_connection | default('ssh')) != 'local'
+      when: firewall_check_client | bool
 
     - name: And the host must answer on it
       ansible.builtin.ping:
-      when: (ansible_connection | default('ssh')) != 'local'
+      when: firewall_check_client | bool
 
     - name: Disarm the dead-man switch
       ansible.builtin.command: systemctl stop fw-rollback.timer

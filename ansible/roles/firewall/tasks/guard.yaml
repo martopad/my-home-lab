@@ -23,14 +23,14 @@
     fail_msg: >-
       firewall_ssh_from is empty. This host is reached over SSH, and a default-drop firewall without an SSH rule
       locks Ansible out. List the address(es) you connect from (the desktop).
-  when: (ansible_connection | default('ssh')) != 'local'
+  when: firewall_check_client | bool
 
 - name: The address this run connects from
   ansible.builtin.shell: 'echo "${SSH_CLIENT%% *}"'
   register: firewall_client
   changed_when: false
   check_mode: false
-  when: (ansible_connection | default('ssh')) != 'local'
+  when: firewall_check_client | bool
 
 - name: That address must be allowed to open SSH
   ansible.builtin.command:
@@ -40,15 +40,15 @@
       - |
         import ipaddress, sys
         a = ipaddress.ip_address(sys.argv[1].split('%')[0])
-        nets = [n for n in sys.argv[2:] if (':' in n) == (a.version == 6)]
+        nets = [n for n in sys.argv[2].split() if (':' in n) == (a.version == 6)]
         sys.exit(0 if any(a in ipaddress.ip_network(n, strict=False) for n in nets) else 1)
       - "{{ firewall_client.stdout | trim }}"
-      - "{{ firewall_ssh_from + firewall_ssh_from6 }}"
+      - "{{ (firewall_ssh_from + firewall_ssh_from6) | join(' ') }}"
   register: firewall_client_ok
   changed_when: false
   failed_when: false
   check_mode: false
-  when: (ansible_connection | default('ssh')) != 'local'
+  when: firewall_check_client | bool
 
 - name: Do not lock yourself out
   ansible.builtin.assert:
@@ -61,4 +61,4 @@
       firewall_ssh_from6 ({{ firewall_ssh_from + firewall_ssh_from6 }}). After the load the host would refuse it.
       Connect from an address on the list (for the NAS: its IPv4 address as ansible_host, not an IPv6 link-local
       name), or add the address.
-  when: (ansible_connection | default('ssh')) != 'local'
+  when: firewall_check_client | bool
