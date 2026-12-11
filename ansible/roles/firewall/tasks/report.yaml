@@ -22,3 +22,25 @@
     msg: >-
       {{ (firewall_listen_json | from_json) | difference(firewall_open_json | from_json) | sort | join(', ') | default('nothing', true) }}
       {{ '(blocked from the LAN once firewall_mode is enforce)' if firewall_mode == 'enforce' else '(reachable now: firewall_mode is audit)' }}
+
+# Every allow rule is keyed on an address, so an interface that carries two leases (two DHCP clients on one
+# NIC) is a hazard: the address a peer sees can change from one connection to the next.
+- name: Global IPv4 addresses
+  ansible.builtin.command: ip -4 -o addr show scope global
+  register: firewall_addrs
+  changed_when: false
+  check_mode: false
+
+- name: Count the addresses per interface
+  ansible.builtin.set_fact:
+    firewall_multi_json: >-
+      {% set ns = namespace(c={}) %}{% for line in firewall_addrs.stdout_lines %}{% set i = line.split()[1] %}{% set ns.c = ns.c | combine({i: ns.c.get(i, 0) + 1}) %}{% endfor %}{{ ns.c | dict2items | selectattr('value', 'gt', 1) | map(attribute='key') | list | to_json }}
+
+- name: WARNING, more than one IPv4 address on an interface
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: {{ firewall_multi_json | from_json | join(', ') }} carries more than one global IPv4 address
+      ({{ firewall_addrs.stdout_lines | map('regex_replace', '^[0-9]+: ([^ ]+) +inet ([0-9./]+).*$', '\1 \2') | join('; ') }}).
+      That usually means two DHCP clients (NetworkManager and dhcpcd) on one NIC. Allow rules are keyed on addresses:
+      keep one client and reserve its address on the router.
+  when: firewall_multi_json | from_json | length > 0

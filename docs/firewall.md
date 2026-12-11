@@ -89,7 +89,9 @@ sudo asks for a password).
 - The address you connect **from** must be in `firewall_ssh_from` (the role refuses to load otherwise), and you must
   connect **by address**. The NAS is found by name through LLMNR, which resolves to an IPv6 link-local address, and the
   SSH rule is IPv4-only: set `ansible_host` to its IPv4 address.
-- Reserve the desktop's address on the router. Every allow rule is keyed on it.
+- Reserve the desktop's address on the router. Every allow rule is keyed on it. Keep **one** DHCP client per NIC:
+  two (NetworkManager and dhcpcd) give the NIC two leases, and the address peers see can change between connections.
+  The role's report warns when an interface carries more than one global IPv4 address.
 - Be able to reach a console (the Strix boxes are headless).
 - While a box is still found by name over LLMNR, set `firewall_transitional_llmnr: true` (see the defaults): a drop
   policy breaks the unicast replies on the desktop and the queries on the NAS. Remove it once the NAS is addressed by IP
