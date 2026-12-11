@@ -1,0 +1,34 @@
+---
+# The firewall rule for this service. NOT part of tasks/main.yaml: ansible/firewall.yaml includes it
+# (tasks_from: firewall) for hosts with is_samba, so the rule is staged next to the others and loaded once.
+#
+# Sources default to the IPv4 networks of samba_hosts_allow (loopback left out), so smb.conf and the firewall
+# cannot drift; set samba_firewall_from to open it to fewer. Only 445/tcp: NetBIOS (139, 137/138) stays
+# closed (review M1: `disable netbios = yes`). IPv6 clients are never let in by this rule.
+
+- name: Which networks may reach SMB
+  ansible.builtin.set_fact:
+    samba_firewall_sources: >-
+      {{ samba_firewall_from | default(
+           (samba_hosts_allow | default('')).split()
+           | select('match', '^([0-9]{1,3}[.]){3}[0-9]{1,3}(/[0-9]{1,2})?$')
+           | reject('match', '^127[.]') | list) }}
+
+- name: There must be at least one
+  ansible.builtin.assert:
+    that: samba_firewall_sources | length > 0
+    quiet: true
+    fail_msg: >-
+      No IPv4 network found in samba_hosts_allow ({{ samba_hosts_allow | default('unset') }}). Set samba_firewall_from
+      in the host's host_vars (my-home-lab-site-config), for example ["192.0.2.0/24"].
+
+- name: Firewall rule for SMB
+  ansible.builtin.include_role:
+    name: firewall
+    tasks_from: rule
+  vars:
+    firewall_rule:
+      name: smb
+      proto: tcp
+      ports: [445]
+      from: "{{ samba_firewall_sources }}"

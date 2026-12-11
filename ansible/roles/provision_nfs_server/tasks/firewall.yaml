@@ -1,0 +1,31 @@
+---
+# The firewall rule for this service. NOT part of tasks/main.yaml: ansible/firewall.yaml includes it
+# (tasks_from: firewall) for hosts with is_nfs, so the rule is staged next to the others and loaded once.
+#
+# Site data (host_vars):
+#   nfs_client_ips   required   IPv4 addresses/CIDRs of the machines that mount the export. Use the SAME list
+#                               in nfs_exports instead of `*` (review H2): the firewall decides who may
+#                               connect, the export decides who may mount.
+# Only 2049/tcp (NFSv4). NFSv3 needs rpcbind, mountd and statd on random ports and is deliberately not opened.
+
+- name: The NFS clients are site data
+  ansible.builtin.assert:
+    that:
+      - nfs_client_ips is defined
+      - nfs_client_ips is not string
+      - nfs_client_ips | length > 0
+    quiet: true
+    fail_msg: >-
+      Set nfs_client_ips in the host's host_vars (my-home-lab-site-config): the addresses that mount the export,
+      for example ["192.0.2.185"]. The firewall opens 2049/tcp for them only.
+
+- name: Firewall rule for NFSv4
+  ansible.builtin.include_role:
+    name: firewall
+    tasks_from: rule
+  vars:
+    firewall_rule:
+      name: nfs4
+      proto: tcp
+      ports: [2049]
+      from: "{{ nfs_client_ips }}"
