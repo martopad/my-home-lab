@@ -5,7 +5,7 @@
 # which is why the per-model Quadlet units are no longer started directly --
 # see ../README.md. The Quadlet units are kept as a single-model debug path.
 #
-# Listens on 8000, the port opencode already points at, so switching between
+# Listens on llama_swap_port (group_vars/vllm.yaml), the port opencode already points at, so switching between
 # this and a bare Quadlet unit needs no opencode change. Only one of the two
 # can run at a time; the port collision enforces that.
 #

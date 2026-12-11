@@ -16,12 +16,17 @@
 total_vram_gb: 31.44
 gpu_utilization: 0.90
 
+# The port llama-swap listens on (the unit's --listen) and every client uses. Not 8000: that is the default of
+# many dev servers. Obscurity adds no security (the firewall and an API key do); this is only to avoid mix-ups.
+# The :8000 inside the model containers (-p ...:8000, --port 8000) is theirs and unrelated.
+llama_swap_port: 23817
+
 # Where the opencode client reaches the llama-swap proxy. The local
 # opencode (running on the model box) uses loopback; the unit listens
-# on 0.0.0.0:8000, so other machines on the LAN can use
-# http://192.0.2.183:8000/v1 (box addrs: .186 primary, .183
+# on 0.0.0.0:<llama_swap_port>, so other machines on the LAN can use
+# http://192.0.2.183:<llama_swap_port>/v1 (box addrs: .186 primary, .183
 # secondary) or .186 directly.
-vllm_base_url: "http://127.0.0.1:8000/v1"
+vllm_base_url: "http://127.0.0.1:{{ llama_swap_port }}/v1"
 
 # --- llama-swap install (llama_swap_install role) -----------------------
 # Host-gated via `llama_swap_install` in host_vars.
@@ -130,7 +135,7 @@ opencode_plugins:
 vllm_endpoints:
   - provider: "m5"
     name: "m5ai01/m5ai02 (Strix 2-node pool, USB4 STREAM)"
-    base_url: "http://{{ pool_m5ai01_ip }}:8000/v1"  # defined in the private inventory (all.vars)
+    base_url: "http://{{ pool_m5ai01_ip }}:{{ llama_swap_port }}/v1"  # defined in the private inventory (all.vars)
     # providerOptions: the openai-compatible provider merges unknown settings
     # keys into every request body sent to this endpoint.
     #  - preserve_thinking: keep earlier assistant reasoning in the replayed conversation, so the
@@ -211,7 +216,7 @@ vllm_endpoints:
                 reasoning_effort: max
 #  - provider: "vllm-b"
 #    name: "machine B (llama-swap / vLLM)"
-#    base_url: "http://192.168.0.x:8000/v1"
+#    base_url: "http://192.168.0.x:{{ llama_swap_port }}/v1"
 #    models:
 #      "some-model-id":
 #        context: 262144        # == that endpoint's --max-model-len
