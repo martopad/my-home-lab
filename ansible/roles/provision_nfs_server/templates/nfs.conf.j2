@@ -1,0 +1,3 @@
+# Managed by Ansible (role provision_nfs_server). See defaults/main.yaml for nfs_v3_enabled.
+[nfsd]
+vers3={{ 'y' if nfs_v3_enabled | bool else 'n' }}

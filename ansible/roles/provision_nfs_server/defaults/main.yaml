@@ -1,0 +1,6 @@
+---
+# NFSv3 is off by default: it is what needs rpcbind (111), mountd and statd on random ports, none of which a
+# default-drop firewall can open sensibly. NFSv4 needs only 2049/tcp. Set true only for a client that cannot speak
+# v4; then also open rpcbind, mountd and statd yourself (the firewall role opens only 2049/tcp).
+# false: /etc/nfs.conf says vers3=n and rpcbind, its socket and rpc-statd are masked (nothing listens on 111).
+nfs_v3_enabled: false

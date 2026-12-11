@@ -6,6 +6,4 @@
     name: "{{ item }}"
     enabled: true
     state: restarted
-  loop:
-    - rpcbind
-    - nfs-server
+  loop: "{{ ['rpcbind', 'nfs-server'] if nfs_v3_enabled | bool else ['nfs-server'] }}"

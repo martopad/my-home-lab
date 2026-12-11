@@ -41,12 +41,30 @@
     - reload nfs
     - reload nfs services
 
+- name: Set the NFS versions the server offers
+  ansible.builtin.template:
+    src: nfs.conf.j2
+    dest: /etc/nfs.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: reload nfs services
+
 - name: Enable NFS server services
   ansible.builtin.systemd_service:
     name: "{{ item }}"
     enabled: true
     state: started
-  with_items:
-    - rpcbind
-    - nfs-server
+  with_items: "{{ ['rpcbind', 'nfs-server'] if nfs_v3_enabled | bool else ['nfs-server'] }}"
 
+# Masked, not just stopped: nfs-server.service Wants=rpcbind.socket and would start it again.
+- name: No rpcbind or statd without NFSv3
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    masked: true
+    state: stopped
+  with_items:
+    - rpcbind.socket
+    - rpcbind.service
+    - rpc-statd.service
+  when: not (nfs_v3_enabled | bool)
