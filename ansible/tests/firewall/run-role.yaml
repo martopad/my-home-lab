@@ -1,0 +1,7 @@
+---
+# Runs just the firewall role against the local machine. Used by scripts/check-firewall.sh to exercise the
+# load sequence in a throwaway network namespace; not a playbook for real hosts (that is ansible/firewall.yaml).
+- hosts: all
+  gather_facts: false
+  roles:
+    - firewall

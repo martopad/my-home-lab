@@ -1,0 +1,5 @@
+# The desktop: no sshd, so no SSH rule; accepts the NAS's unicast LLMNR replies while that is still needed.
+firewall_managed: true
+firewall_mode: enforce
+firewall_transitional_llmnr: true
+firewall_llmnr_reply_from: ["192.0.2.156"]

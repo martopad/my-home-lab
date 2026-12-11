@@ -1,0 +1,2 @@
+# Managed by Ansible (role firewall): llmnr-replies. Local edits are overwritten.
+add rule inet filter services ip saddr { 192.0.2.156 } udp sport { 5355 } accept comment "llmnr-replies"

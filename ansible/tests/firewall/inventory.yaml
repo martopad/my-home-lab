@@ -1,0 +1,19 @@
+# Fixture for scripts/check-firewall.sh: four hosts shaped like the real lab (a storage server, two model boxes
+# and the desktop), with documentation addresses (192.0.2.0/24). Not an example to copy: see
+# ansible/inventory.example.yaml for that. The expected/ directory holds the rule files this renders to.
+all:
+  vars:
+    lab_desktop_ip: 192.0.2.185
+  children:
+    vllm:
+      hosts:
+        localhost:
+          ansible_connection: local
+        m5ai01:
+          ansible_host: 192.0.2.52
+        m5ai02:
+          ansible_host: 192.0.2.246
+    homelab:
+      hosts:
+        un100d03:
+          ansible_host: 192.0.2.156

@@ -1,0 +1,2 @@
+# Managed by Ansible (role firewall): smb. Local edits are overwritten.
+add rule inet filter services ip saddr { 192.0.2.0/24 } tcp dport { 445 } accept comment "smb"

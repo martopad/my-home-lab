@@ -1,0 +1,2 @@
+# Managed by Ansible (role firewall): ssh. Local edits are overwritten.
+add rule inet filter services ip saddr { 192.0.2.185, 192.0.2.52 } tcp dport { 22 } accept comment "ssh"

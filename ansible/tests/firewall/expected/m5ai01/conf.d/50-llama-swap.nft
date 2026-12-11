@@ -1,0 +1,2 @@
+# Managed by Ansible (role firewall): llama-swap. Local edits are overwritten.
+add rule inet filter services ip saddr { 192.0.2.185 } tcp dport { 8000 } accept comment "llama-swap"

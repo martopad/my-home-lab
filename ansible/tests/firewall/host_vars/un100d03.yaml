@@ -1,0 +1,11 @@
+# Storage server: NFS and Samba rules come from the service roles, SSH from the desktop, enforce mode,
+# and the transitional LLMNR rule (the box is still found by name).
+firewall_managed: true
+firewall_mode: enforce
+firewall_ssh_from: ["{{ lab_desktop_ip }}"]
+firewall_transitional_llmnr: true
+firewall_llmnr_serve_from: ["192.0.2.0/24"]
+is_nfs: true
+is_samba: true
+nfs_client_ips: ["{{ lab_desktop_ip }}"]
+samba_hosts_allow: "127.0.0.1 192.0.2.0/24"

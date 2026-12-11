@@ -1,0 +1,4 @@
+# Second model box, in audit mode: SSH from the desktop and from m5ai01 (the orchestrator).
+firewall_managed: true
+firewall_mode: audit
+firewall_ssh_from: ["{{ lab_desktop_ip }}", "192.0.2.52"]

@@ -1,0 +1,6 @@
+# Model box with llama-swap (a prod-side service: its rule is listed here, not shipped by a role).
+firewall_managed: true
+firewall_mode: enforce
+firewall_ssh_from: ["{{ lab_desktop_ip }}"]
+firewall_rules:
+  - { name: llama-swap, proto: tcp, ports: [8000], from: ["{{ lab_desktop_ip }}"] }
