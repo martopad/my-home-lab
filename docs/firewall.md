@@ -46,7 +46,7 @@ firewall_managed: true
 firewall_mode: audit                 # audit first, enforce later
 firewall_ssh_from: ["192.0.2.185"]   # the desktop; required on every host that is reached over SSH
 firewall_rules:                      # prod-side services
-  - { name: llama-swap, proto: tcp, ports: [8000], from: ["192.0.2.185"] }
+  - { name: llama-swap, proto: tcp, ports: [23817], from: ["192.0.2.185"] }
 ```
 
 The storage server also needs `nfs_client_ips` (the machines that mount the export; use the same list in `nfs_exports`

@@ -114,7 +114,7 @@ stay inert without their gate.
 switch, or the first onboarding of a box)
 
 ```bash
-# 1. stop the pair (if live): POST /api/models/unload on :8000,
+# 1. stop the pair (if live): POST /api/models/unload on :23817,
 #    or on each box: podman stop gufo-tp2-rank0 / gufo-tp2-rank1
 # 2. the root play:
 ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml site.yaml \
@@ -174,7 +174,7 @@ Everything persists except the RDMA link + the containers:
    usb4_rdma5/6, `ip -4 addr show tbv0` shows the .240.x address)
 2. within 30 s of each other: run the pair — the clean path is a
    single llama-swap request for model id
-   `gufo-qwen3.8-flash-next-tp2-q4` on `http://192.0.2.4:8000`
+   `gufo-qwen3.8-flash-next-tp2-q4` on `http://192.0.2.4:23817`
    (auto-launches rank1 via ssh + rank0 in foreground, ~22 s to ready)
 
 ### Verification one-liners
@@ -183,7 +183,7 @@ Everything persists except the RDMA link + the containers:
 # rails + bandwidth
 ibv_devices | grep usb4_rdma && ib_write_bw -d usb4_rdma5 -F   # server on one box, -R on the other
 # serving state
-curl -s http://192.0.2.4:8000/v1/models
+curl -s http://192.0.2.4:23817/v1/models
 # what is loaded where
 ssh prod@192.0.2.4 'podman ps --filter name=gufo-tp2'
 ssh prod@192.0.2.64 'podman ps --filter name=gufo-tp2'
@@ -230,7 +230,7 @@ them). Q8 weights are the expected remedy for the verbose loop.
   DKMS variant step re-aligns the module source on next cutover run
   (7.3.3 uses the dev form; 6.18.62 Gentoo uses the pdev form).
 - llama-swap restart (if the service is ever stopped by hand):
-  `su - prod -c 'llama-swap --config /home/prod/.config/llama-swap/config.yaml --listen 0.0.0.0:8000 &'`
+  `su - prod -c 'llama-swap --config /home/prod/.config/llama-swap/config.yaml --listen 0.0.0.0:23817 &'`
 - Image: re-load from the tar on m5ai01
   (`/root/gufo-img/gufo-tp2-gfx1151.tar`) or rebuild via the role's
   image gate after unpinning the digest in host_vars.

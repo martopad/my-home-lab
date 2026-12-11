@@ -1,6 +1,6 @@
 # Local coding models behind llama-swap (rootless Podman + systemd + Ansible)
 
-Deploys local LLM backends as one OpenAI-compatible endpoint (llama-swap on `:8000`) for use with
+Deploys local LLM backends as one OpenAI-compatible endpoint (llama-swap on `:23817`) for use with
 [opencode](https://opencode.ai). The main target is a two-box AMD Strix Halo pool serving DeepSeek V4.1 Flash over USB4;
 a desktop GPU box serves Qwen3.8.
 
@@ -129,7 +129,7 @@ Replace `/home/USER` in `config.yaml` with your home directory — llama-swap
 does not expand `$HOME` or systemd specifiers. Then:
 
 ```bash
-curl -s localhost:8000/v1/models | jq -r '.data[].id'   # all four, none loaded yet
+curl -s localhost:23817/v1/models | jq -r '.data[].id'   # all four, none loaded yet
 ```
 
 Requesting any of them loads it on demand.
@@ -163,7 +163,7 @@ service back; systemd owns the lifecycle.
 ## Verify
 
 ```bash
-curl -s localhost:8000/v1/chat/completions -H 'Content-Type: application/json' \
+curl -s localhost:23817/v1/chat/completions -H 'Content-Type: application/json' \
   -d '{"model":"glm-4.7-flash","messages":[{"role":"user","content":"What is 17*23?"}]}' \
   | jq '.choices[0].message | {reasoning_content, content}'
 ```
@@ -182,8 +182,8 @@ llama-swap path — the service stays up and the models come and go under it:
 systemctl --user status llama-swap
 journalctl --user -u llama-swap -f            # swap decisions and lifecycle
 podman logs -f vllm-glm-flash                 # the model's own vLLM output
-curl -s localhost:8000/running | jq           # what is loaded right now
-curl -sX POST localhost:8000/api/models/unload # free VRAM without stopping llama-swap
+curl -s localhost:23817/running | jq           # what is loaded right now
+curl -sX POST localhost:23817/api/models/unload # free VRAM without stopping llama-swap
 ```
 
 `journalctl` on `llama-swap` shows routing and start/stop; the vLLM startup
@@ -683,7 +683,7 @@ watch -n5 du -sh ~/.cache/huggingface     # climbs toward ~17GB
 **Readiness:**
 
 ```bash
-curl -fsS localhost:8000/health && echo OK
+curl -fsS localhost:23817/health && echo OK
 ```
 
 **VRAM.** `nvidia-smi` will show ~90% used, because that is what
@@ -707,7 +707,7 @@ journalctl --user -u glm-flash \
 your context limit and requests will queue or be preempted:
 
 ```bash
-curl -s localhost:8000/metrics | grep -E 'gpu_cache_usage|num_requests'
+curl -s localhost:23817/metrics | grep -E 'gpu_cache_usage|num_requests'
 ```
 
 ## Troubleshooting
