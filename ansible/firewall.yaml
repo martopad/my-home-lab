@@ -1,0 +1,52 @@
+---
+# Host firewall (role firewall): nftables, default-drop inbound, one rule fragment per service.
+# Never part of a routine run (tag `never` on both plays): a routine run connects as prod, which cannot write
+# /etc, and a firewall change deserves to be asked for by name. Run it ONE HOST AT A TIME, least critical first
+# (m5ai02, un100d03, m5ai01, the desktop last), always with --tags firewall:
+#
+#   servers: root connection, like the other root plays (the connection vars are the only extras)
+#     ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml firewall.yaml --tags firewall \
+#       -l m5ai02 -e ansible_user=root -e ansible_private_key_file=$ROOT_KEY
+#     The NAS plays connect as root already: -l un100d03. Reach it by ADDRESS (ansible_host), not by a name
+#     that resolves over LLMNR/IPv6 link-local: the role refuses to load when the address you connect from is
+#     not in firewall_ssh_from.
+#   desktop (localhost): runs with become, so add -K once sudo asks for a password
+#     ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml firewall.yaml --tags firewall -l localhost
+#
+# Check first, it only reads: add --check --diff. The first real run of a host should use
+# firewall_mode: audit (host_vars), which logs what enforce would drop and accepts everything.
+# Per-host data: firewall_* in host_vars (see roles/firewall/defaults/main.yaml and docs/firewall.md).
+# Services that run as root contribute their own rule: tasks/firewall.yaml of provision_nfs_server and
+# provision_samba_server, included below for the hosts that have is_nfs / is_samba.
+
+- name: Firewall (servers, root connection, one at a time)
+  hosts: all:!localhost
+  gather_facts: false
+  serial: 1
+  any_errors_fatal: true
+  tags: [firewall, never]
+  pre_tasks:
+    - name: Stage the NFS rule
+      ansible.builtin.include_role:
+        name: provision_nfs_server
+        tasks_from: firewall
+      when:
+        - (firewall_managed | default(false)) | bool
+        - (is_nfs | default(false)) | bool
+    - name: Stage the SMB rule
+      ansible.builtin.include_role:
+        name: provision_samba_server
+        tasks_from: firewall
+      when:
+        - (firewall_managed | default(false)) | bool
+        - (is_samba | default(false)) | bool
+  roles:
+    - firewall
+
+- name: Firewall (the desktop)
+  hosts: localhost
+  gather_facts: false
+  become: true
+  tags: [firewall, never]
+  roles:
+    - firewall

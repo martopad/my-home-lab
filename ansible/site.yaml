@@ -7,6 +7,7 @@
 # local_ai.yaml       group vllm    llama-swap, opencode, the Strix Halo pool (the desktop and m5ai01/m5ai02)
 # storage_server.yaml group homelab bcachefs storage pool, NFS, Samba, dhcpcd (un100d03)
 # portage_git.yaml    all hosts     gentoo ebuild repository over git (only with --tags portage_git)
+# firewall.yaml       all hosts     nftables host firewall (only with --tags firewall, one host at a time)
 #
 # Each half skips quietly when the inventory has no host of its group, and -l (or --tags local_ai / storage_server)
 # picks one deployment.
@@ -18,3 +19,6 @@
 
 # Never part of a routine run (tag `never` inside); see the header of portage_git.yaml.
 - import_playbook: portage_git.yaml
+
+# Never part of a routine run (tag `never` inside); see the header of firewall.yaml.
+- import_playbook: firewall.yaml
