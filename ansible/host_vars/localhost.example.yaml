@@ -34,3 +34,5 @@ firewall_mode: audit
 # Remove together with the NAS's firewall_llmnr_serve_from once nothing resolves un100d03 by name and LLMNR is off.
 firewall_transitional_llmnr: true
 firewall_llmnr_reply_from: ["{{ lab_nas_ip }}"]
+# The desktop also resolves un100d03 over IPv6 link-local (seen in the first audit run): accept those replies too.
+firewall_llmnr_reply_from6: ["fe80::/10"]
