@@ -91,31 +91,82 @@ opencode_instructions:
 # from the catalog, `variant` one of that model's variants (`max` is refused: opencode_squad_denied_variants). One variant per
 # model and role. A worker on the lead's provider must be the lead's own model (a different one would unload the lead). `info`
 # is the routing rule the lead treats as binding; the plugin prefixes "Owner rule:" itself and the role adds the agent names.
+# Model-wide facts (variants, context) sit on the grunt entry: the filter joins a model's grunt and drill `info` into one
+# rule. Track records: Harbor trials, local-ai-setup-tests/lab/OPENCODE-FLEET-TRIAL-PLAN.md (2026-12-05/06).
+# Variants (user, 2026-12-11): the lead's own model always xhigh (the time cost is small); DS41 default medium (it is
+# thorough and slow), no-thinking the alternative: grunt no-thinking, drill medium. The engine renders DS41's effort as
+# "Reasoning Effort: N" in the system prompt (low 50, medium 62, high 75, xhigh/max 100; src/serve/deepseek_chat.cpp);
+# no-thinking is the chat mode (reply starts after </think>). ds41-guard caps thinking per turn at low 1536, medium 4096,
+# high 6144 tokens. Medium-vs-high sweep: local-ai-setup-tests/results/ds41-effort-20261201 (REPORT.md, oc-dbs).
 opencode_squad_roster:
   grunts:
     - model: "{{ opencode_default_model }}"
       variant: "xhigh"
       info: >-
-        The default for everything else: puzzles and constraint problems, simple servers and scripts, single-file edits,
-        configuration, quick checks, anything that a run of the code can verify. Same model as you, fast. If its result
-        fails a check, THEN escalate to the strong grunt.
+        The default for quick edits and straightforward reasoning: single-file edits, configuration, simple servers and
+        scripts, puzzles and constraint problems, quick checks, anything that a run of the code can verify. Same model as
+        you, fast; always runs at xhigh. Known failure mode (Harbor 2026-12-05): it cannot tell when a task is beyond it,
+        and its own tests pass on wrong answers: on a cancellation task it claimed success 3 of 3 times and was wrong 3 of
+        3, and it solved 0 of 6 hard concurrency, polyglot-build and circuit tasks. On those task types its "done, tests
+        pass" is not evidence: give them to the strong grunt, or check the result with a drill or a test you wrote. If its
+        result fails a check, THEN escalate to the strong grunt. Context: 227K window, recall checked at 154K and 203K;
+        a reply is capped at 16K output tokens.
     - model: "m5/deepseek-v4.1-flash-tp2"
-      variant: "high"
+      variant: "no-thinking"
       info: >-
         Reserve for work your own model has failed at or is likely to get subtly wrong: concurrency, cancellation and
-        signal handling, multi-file debugging, compiler/runtime/build internals, long-running or large-scale work.
-        Stronger than you but 3-5x slower: never use it for puzzles, scripts or file edits that you can check by
-        running them, and never for anything quick.
+        signal handling, multi-file debugging, compiler/runtime/build internals, long-running or large-scale work. Very
+        thorough and slow, it eats a lot of time (fix-ocaml-gc took it 20-35 min): never use it for puzzles, scripts or
+        file edits that you can check by running them, and never for anything quick. Track record (Harbor 2026-12-05/06,
+        with thinking on): it solved the hard tasks Qwen failed or was slow on, with no false success claims:
+        fix-ocaml-gc 3 of 3, circuit-fibsqrt 1 of 1 (52 min), kv-store-grpc 3 of 3 (3-12 min). Where the time goes:
+        thinking. In a local review sweep (2026-12-01, 6 runs per effort) reasoning was 85-90% of everything it
+        generated, and medium (mean 37 min) was no faster than high (38 min): it thought about 30% less per turn but took
+        more turns; both found the planted bug in 4 of 6. A lower effort does not save time, turning thinking off does.
+        Variants: no-thinking is the model's chat mode, no reasoning tokens at all; still thorough in reading code and
+        running tools, but it reasons less per step (published Intelligence Index: 19 without reasoning, 29 at high), so
+        give it a clear goal and check its end state. Use it for executing a plan, multi-file changes, long runs,
+        collecting evidence. medium is the default when the task needs DS41's own reasoning: root-causing a subtle bug,
+        design choices, concurrency logic. Never max (owner policy). Avoid low: its thinking cap (1536 tokens a turn) is
+        below what DS41 usually reasons per turn, so turns get cut and the guard falls back to thinking off. Its grunt runs at no-thinking, its drill at medium.
+        To give one grunt task medium, set the grunt's variant with squad_patch (applies to the next dispatch), and set
+        it back to no-thinking afterwards. Context: 524K window, 32K output; long-context recall is not measured, and a
+        big handoff mostly costs prefill time (see the m5 rule).
   drills:
+    - model: "{{ opencode_default_model }}"
+      variant: "xhigh"
+      info: >-
+        The drill on your own model is a fast second opinion, not a stronger one: use it to review the desktop grunt's
+        routine output. It has no shell and cannot run tests: give it the task, the changed file paths, the test output
+        and the exact claim to check.
     - model: "m5/deepseek-v4.1-flash-tp2"
-      variant: "high"
+      variant: "medium"
       info: >-
         The drill (reviewer) on this model is only for reviewing the strong grunt's hard-work output; do not use it on
-        easy tasks.
-# your plan per provider, shown to the lead (billing): the local GPUs cost nothing per token
+        easy tasks. A review takes long (30 min on fix-ocaml-gc at a higher reasoning level). It has no shell and cannot
+        run tests: give it the task, the changed file paths, the test output and the exact claim to check, or it wastes
+        steps working around the missing shell (56 steps in one test).
+# Per provider: `plan` is the billing line shown to the lead (the local GPUs cost nothing per token); `info` is a routing
+# rule for every model of that provider (hardware, request slots, speed). A bare string would be read as the plan only.
+# Figures: request slots from the serving config (SGLang --max-running-requests, strix_ds41_slots), speeds measured
+# 2026-12-10/11.
 opencode_squad_provider_notes:
-  desktop: "local GPU, no per-token cost"
-  m5: "local GPU, no per-token cost"
+  desktop:
+    plan: "local GPU, no per-token cost"
+    info: >-
+      One RTX 5090 in this desktop (SGLang), a separate machine from m5: desktop and m5 agents really run in parallel.
+      At most 2 requests run at once here and your own turns are one of them: one desktop agent runs beside you, a
+      second waits in a queue. About 6 conversations stay prefix-cached; more parallel desktop agents evict each other
+      and re-read their whole context. Decode about 140 tok/s.
+  m5:
+    plan: "local GPU, no per-token cost"
+    info: >-
+      Two Strix Halo boxes that together serve ONE copy of this model, separate from the desktop. 2 request slots: a
+      third m5 agent waits in a queue. Decode about 42 tok/s for one stream, about 51 tok/s total for two: a second m5
+      agent running at the same time slows both to about 25 tok/s each. Run one m5 agent at a time by default; run two
+      together only for independent work where neither result is needed before the next step. Prefill about
+      800-1100 tok/s, so a fresh 100K-token handoff takes about 2 min before the first token; follow-up turns reuse
+      about 95% from cache, which is lost when the pair restarts. Always loaded, no swap delay.
 
 # Active opencode plugins (the billion-context plugin is retired; its
 # config block no longer needs the VRAM arithmetic).
