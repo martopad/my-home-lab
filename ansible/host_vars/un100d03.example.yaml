@@ -9,7 +9,9 @@ nfs_exports: [
   "{{ mount_point }} *(insecure,no_subtree_check,rw,sync,crossmnt,fsid=0)",
   "{{ mount_point }}/data *(insecure,no_subtree_check,rw,sync)"
 ]
-samba_hosts_allow: "127.0.0.1 192.0.2.0/24"
+# The one SMB client is the phone (Wi-Fi, address reserved on the router, MAC randomization off for the home SSID).
+# smb.conf `hosts allow` and the firewall's 445 rule both follow this line: add another client's address here.
+samba_hosts_allow: "127.0.0.1 192.0.2.46"
 samba_workgroup: MYWORKGROUP
 # Samba logins. Backed by a Unix account with the uid/gid the NFS clients write as (the desktop user),
 # so SMB and NFS own the same files. No password here: set it once with "smbpasswd -a USER" on the server.
@@ -78,7 +80,7 @@ firewall_ssh_from: "{{ lab_desktop_ips }}"
 # 2049/tcp for them (NFSv4 only: mountd/statd/rpcbind stay closed). nfs_exports above still say `*` (review H2):
 # change them to this list, then both agree.
 nfs_client_ips: "{{ lab_desktop_ips }}"
-# The SMB rule follows samba_hosts_allow (445/tcp from its IPv4 networks; NetBIOS stays closed).
+# The SMB rule follows samba_hosts_allow (445/tcp from its IPv4 addresses; NetBIOS stays closed).
 # The desktop still finds this box by name (LLMNR). A drop policy breaks LLMNR, so answer its queries while that lasts;
 # remove with the desktop's firewall_llmnr_reply_from once nothing resolves un100d03 by name and LLMNR is off.
 firewall_transitional_llmnr: true
