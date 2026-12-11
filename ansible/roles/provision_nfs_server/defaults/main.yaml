@@ -4,3 +4,9 @@
 # v4; then also open rpcbind, mountd and statd yourself (the firewall role opens only 2049/tcp).
 # false: /etc/nfs.conf says vers3=n and rpcbind, its socket and rpc-statd are masked (nothing listens on 111).
 nfs_v3_enabled: false
+
+# Mode of each exported directory (not recursive; the owner is whoever owns it, set by the Samba role's dir_owner when the
+# same path is shared there). It was 0777 ("modifiable by everyone"): NFS clients write as their own uid, so the export
+# only needs to be writable by the owner. Keep it in step with the Samba share's dir_mode for the same path: the two roles
+# set the same directory and the last one to run wins.
+nfs_export_dir_mode: "0755"

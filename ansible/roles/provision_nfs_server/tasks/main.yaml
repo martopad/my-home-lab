@@ -23,11 +23,11 @@
     mode: '0655'
   with_items: "{{ virtual_root_exports | map('split') | map('first') | unique }}"
 
-- name: Mark non-virtual-root exports modifiable by everyone
+- name: Set the mode of the exported directories (nfs_export_dir_mode)
   ansible.builtin.file:
     path: "{{ item }}"
     state: directory
-    mode: '0777'
+    mode: "{{ nfs_export_dir_mode }}"
   with_items: "{{ non_virtual_root_exports | map('split') | map('first') | unique }}"
 
 - name: Copy exports file.
