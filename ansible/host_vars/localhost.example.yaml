@@ -23,3 +23,14 @@ llama_swap_install: true
 # Gentoo ebuild repository synced over git (portage_gentoo_git role; run explicitly:
 # site.yaml --tags portage_git, see ansible/portage_git.yaml). No-op once converted.
 portage_gentoo_git_managed: true
+
+# Host firewall (role firewall; the desktop runs with become: ansible/firewall.yaml --tags firewall -l localhost).
+# No sshd here, so no SSH rule: nothing is allowed in. Start in audit and watch what the desktop really needs
+# (`journalctl -k | grep fw-audit`) before enforcing. llama-swap's 8000 is not opened: the local opencode and
+# opencode-pod reach it over loopback (review H3).
+firewall_managed: true
+firewall_mode: audit
+# The NAS answers the desktop's LLMNR queries with unicast replies, which a drop policy does not let in.
+# Remove together with the NAS's firewall_llmnr_serve_from once nothing resolves un100d03 by name and LLMNR is off.
+firewall_transitional_llmnr: true
+firewall_llmnr_reply_from: ["{{ lab_nas_ip }}"]

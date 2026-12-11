@@ -104,3 +104,10 @@ portage_gentoo_git_managed: true
 
 # GRUB EFI refresh hook (grub_efi_refresh role): grub-install both EFI images after every sys-boot/grub install.
 grub_efi_refresh_managed: true
+
+# Host firewall (role firewall; run as root: ansible/firewall.yaml --tags firewall -l m5ai02 -e ansible_user=root ...).
+# audit = log what enforce would drop and accept it; switch to enforce after a full DS41 cold load looks clean.
+# SSH from the desktop and from m5ai01 (the orchestrator starts and stops rank1 over prod-SSH). Nothing else listens.
+firewall_managed: true
+firewall_mode: audit
+firewall_ssh_from: "{{ lab_desktop_ips + [pool_m5ai01_ip] }}"

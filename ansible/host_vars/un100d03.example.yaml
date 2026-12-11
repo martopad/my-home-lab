@@ -68,3 +68,18 @@ portage_gentoo_git_managed: true
 # The images live under EFI/gentoo and EFI/BOOT on this box.
 grub_efi_refresh_managed: true
 grub_efi_refresh_bootloader_id: "gentoo"
+
+# Host firewall (role firewall; ansible/firewall.yaml --tags firewall, see docs/firewall.md in my-home-lab).
+# audit = log what enforce would drop and accept it; switch to enforce after watching `journalctl -k | grep fw-audit`.
+firewall_managed: true
+firewall_mode: audit
+firewall_ssh_from: "{{ lab_desktop_ips }}"
+# nfs_client_ips: the machines that mount the export (observed 2026-12-11: only the desktop). The firewall opens
+# 2049/tcp for them (NFSv4 only: mountd/statd/rpcbind stay closed). nfs_exports above still say `*` (review H2):
+# change them to this list, then both agree.
+nfs_client_ips: "{{ lab_desktop_ips }}"
+# The SMB rule follows samba_hosts_allow (445/tcp from its IPv4 networks; NetBIOS stays closed).
+# The desktop still finds this box by name (LLMNR). A drop policy breaks LLMNR, so answer its queries while that lasts;
+# remove with the desktop's firewall_llmnr_reply_from once nothing resolves un100d03 by name and LLMNR is off.
+firewall_transitional_llmnr: true
+firewall_llmnr_serve_from: ["192.0.2.0/24"]
