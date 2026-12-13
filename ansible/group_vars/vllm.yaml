@@ -82,7 +82,9 @@ system_base_packages:
   - app-containers/podman
   - app-containers/nvidia-container-toolkit
 
-opencode_default_model: "desktop/qwen3.8-27b-swift-text"
+# Default since 2026-12-12 (user decision): Qwen4 35B-A3B on llama.cpp. Was "desktop/qwen3.8-27b-swift-text", which
+# stays in the catalog as a fallback. The squad's desktop grunt/drill and the magic-context historian follow this value.
+opencode_default_model: "desktop/qwen4-35b-a3b"
 
 opencode_instructions:
   - "~/.config/opencode/tool-use-rules.md"
@@ -105,12 +107,13 @@ opencode_squad_roster:
       info: >-
         The default for quick edits and straightforward reasoning: single-file edits, configuration, simple servers and
         scripts, puzzles and constraint problems, quick checks, anything that a run of the code can verify. Same model as
-        you, fast; always runs at xhigh. Known failure mode (Harbor 2026-12-05): it cannot tell when a task is beyond it,
-        and its own tests pass on wrong answers: on a cancellation task it claimed success 3 of 3 times and was wrong 3 of
-        3, and it solved 0 of 6 hard concurrency, polyglot-build and circuit tasks. On those task types its "done, tests
-        pass" is not evidence: give them to the strong grunt, or check the result with a drill or a test you wrote. If its
-        result fails a check, THEN escalate to the strong grunt. Context: 227K window, recall checked at 154K and 203K;
-        a reply is capped at 16K output tokens.
+        you, fast; always runs at xhigh. It has no track record of its own yet: it replaced Qwen3.8 27B on 2026-12-12
+        and its Harbor trials are still to come. The model it replaced could not tell when a task was beyond it and its
+        own tests passed on wrong answers (a cancellation task: success claimed 3 of 3 times, wrong 3 of 3; 0 of 6 hard
+        concurrency, polyglot-build and circuit tasks). Until this model has its own record, treat its "done, tests pass"
+        on those task types the same way: give them to the strong grunt, or check the result with a drill or a test you
+        wrote. If its result fails a check, THEN escalate to the strong grunt. Context: 196K window, recall checked at
+        170K; a reply is capped at 32K output tokens.
     - model: "m5/deepseek-v4.1-flash-tp2"
       variant: "no-thinking"
       info: >-
@@ -148,16 +151,18 @@ opencode_squad_roster:
         steps working around the missing shell (56 steps in one test).
 # Per provider: `plan` is the billing line shown to the lead (the local GPUs cost nothing per token); `info` is a routing
 # rule for every model of that provider (hardware, request slots, speed). A bare string would be read as the plan only.
-# Figures: request slots from the serving config (SGLang --max-running-requests, strix_ds41_slots), speeds measured
-# 2026-12-10/11.
+# Figures: request slots from the serving config (llama.cpp --parallel on the desktop default model, strix_ds41_slots),
+# speeds measured 2026-12-10/11 (m5) and 2026-12-12 (desktop, the qwen4-35b-a3b entry's calibration launch).
 opencode_squad_provider_notes:
   desktop:
     plan: "local GPU, no per-token cost"
     info: >-
-      One RTX 5090 in this desktop (SGLang), a separate machine from m5: desktop and m5 agents really run in parallel.
-      At most 2 requests run at once here and your own turns are one of them: one desktop agent runs beside you, a
-      second waits in a queue. About 6 conversations stay prefix-cached; more parallel desktop agents evict each other
-      and re-read their whole context. Decode about 140 tok/s.
+      One RTX 5090 in this desktop (llama.cpp), a separate machine from m5: desktop and m5 agents really run in
+      parallel. At most 2 requests run at once here and your own turns are one of them: one desktop agent runs beside
+      you, a second waits in a queue. A request that arrives while the other request is still reading a long prompt
+      waits for that whole read (a 170K-token prompt takes about 25 s). More parallel desktop agents than that evict
+      each other's cached context and re-read it. Prompt reading about 6,800 tok/s; decode about 200 tok/s on prose,
+      275 on code.
   m5:
     plan: "local GPU, no per-token cost"
     info: >-
@@ -310,6 +315,7 @@ llama_swap_routing:
     members:
       - "qwen3.8-27b-text"
       - "qwen3.8-27b-swift-text"
+      - "qwen4-35b-a3b"
 
 target_models:
   # limit_output: max tokens requested in a single model response. With
@@ -734,6 +740,172 @@ target_models:
         body:
           chat_template_kwargs:
             reasoning_effort: medium
+      - id: xhigh
+        body:
+          chat_template_kwargs:
+            reasoning_effort: xhigh
+    opencode_enabled: true
+
+  # ---------------------------------------------------------------------------
+  # Qwen4 35B-A3B (unsloth/Qwen4-35B-A3B-GGUF UD-Q4_K_XL at revision
+  # 3260a77d6f04ad2a5b227b1915b6a1d148140fad), text+image, on llama.cpp. The
+  # opencode default since 2026-12-12 (user decision; opencode_default_model),
+  # replacing the two Qwen3.8 27B entries above, which stay as fallbacks. Qwen's
+  # chart has it well ahead on agentic/coding (DeepSWE 61.8 vs 42.2, Terminal
+  # Bench 4.1 21.2 vs 5.6), behind on GPQA (86.9 vs 89.2), against STOCK
+  # Qwen3.8-27B, not the fine-tunes served here. Artificial Analysis measured
+  # it as verbose (153K output tokens per index task at high, 205K at xhigh),
+  # so compare wall time and tokens per task, not only tok/s.
+  #
+  # Why llama.cpp and not SGLang NVFP4: SGLang's own verified RTX 5090 recipe
+  # (RadixArk/Qwen4-35B-A3B-NVFP4, lmsysorg/sglang:qwen4) caps the KV pool at
+  # 16K tokens with MTP (radix cache off) or 32K without, far short of an
+  # opencode session; and its multi-turn hybrid-cache fix (sglang#52724) is not
+  # merged. vLLM's recipe has no 5090/NVFP4 variant (FP8 needs 48 GB).
+  #
+  # Model layout: 35B MoE (3B active) + a 20B n-gram embedding table (PLE,
+  # "engram") + a 1-layer MTP head. Shard 1 (24.7 GB) is the model with the
+  # MTP head inside; shard 2 (11.5 GB) is the IQ4_NL n-gram table, which stays
+  # off the GPU: -ot keeps it on the CPU side and --lazy-mode on reads its rows
+  # from disk on demand (page cache), so it costs NVMe reads, not VRAM or a
+  # fixed 11.5 GB of RAM. Speculative decoding uses the in-GGUF MTP head
+  # (draft-mtp, depth 2: Unsloth's measured best, accept ~0.68).
+  #
+  # Thinking controls (the GGUF's Qwen4 template): enable_thinking true|false,
+  # reasoning_effort xhigh|high|low|off (default high; there is NO medium, and
+  # any other value raises in the template). Sampling defaults are Qwen's
+  # thinking-mode values; the no-thinking variants carry Qwen's non-thinking
+  # values (temp 0.7, top_p 0.8, presence_penalty 1.5).
+  #
+  # Download once (both shards: llama.cpp opens shard 2 from shard 1's name):
+  #   hf download unsloth/Qwen4-35B-A3B-GGUF \
+  #     UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf \
+  #     UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf mmproj-BF16.gguf \
+  #     --revision 3260a77d6f04ad2a5b227b1915b6a1d148140fad
+  # Image: ghcr.io/ggml-org/llama.cpp:server-cuda13-v1.1.1 (qwen4 support is
+  # ggml-org/llama.cpp#33626, in v1.1.1; the CUDA 13 build has native sm_120a
+  # kernels).
+  #
+  # Calibration (2026-12-12, this entry's exact flags, test port, desktop at
+  # ~1.8 GB). Budget: the model process stays under 0.90 of the card (29,346
+  # of 32,607 MiB) at PEAK, so the desktop keeps its ~2.2 GB plus spare, the
+  # same pin as the vLLM entries' 0.90.
+  #  - GPU buffers at 196,608 tokens: weights 23,291 MiB; KV (10 full-attention
+  #    layers, 2 KV heads x 256, q8_0) 2,040; QSA indexer cache 510; recurrent
+  #    state 136; compute 1,146; MTP draft context ~1,150 (f16 KV + compute).
+  #    Process: 28,682 MiB idle, 28,948 MiB peak during a 170K-token prefill.
+  #  - 262,144 did not fit at all (the vision projector hit cudaMalloc OOM with
+  #    the GPU full); 229,376 loaded at 29,426 MiB idle, over the budget.
+  #  - --no-mmproj-offload keeps the vision encoder (861 MiB + a 248 MiB compute
+  #    buffer) on the CPU: image input still works (slower to encode), and that
+  #    ~1.1 GB is what lets the window stay this large.
+  #  - The draft's KV stays f16: q8_0 there saved ~300 MiB of KV but grew the
+  #    draft's compute buffer from 764 to 1,131 MiB, a net loss.
+  #  - --kv-unified: with an explicit --parallel 2 llama.cpp otherwise splits
+  #    the window into two 98K slots; unified, one session can use all of it.
+  # Measured on that launch (scratch tests, not committed): 170,015-token
+  # prompt prefilled in 25 s (6,847 tok/s) with the needle recalled; the next
+  # turn re-processed only 24 tokens (0.2 s), so the hybrid prompt cache works
+  # across turns. Decode with MTP depth 2: code 275 tok/s (85% of drafts
+  # accepted), prose 203 tok/s (44%); thinking/no-thinking, low/xhigh, tool
+  # calls and image input all passed, effort "medium" is refused (template).
+  # Weakness: a short request arriving mid-prefill waited for the whole
+  # prefill (15 s), where SGLang's chunked prefill interleaves it (~6 s on the
+  # 27B entries): a historian call can stall behind a long main-session turn.
+  # ---------------------------------------------------------------------------
+  - id: "qwen4-35b-a3b"
+    name: "Qwen4 35B-A3B UD-Q4_K_XL MTP (llama.cpp)"
+    opencode_name: "Qwen4 35B-A3B UD-Q4_K_XL MTP"
+    max_model_len: 196608
+    # 32K, not the 27B entries' 16K: at xhigh a single reply's thinking can run
+    # past 16K, and a cut-off reasoning block returns an empty answer.
+    limit_output: 32768
+    container_name: "llamacpp-qwen4-35b-a3b"
+    vllm: false
+    # Own flag set: no --ipc=host (llama.cpp needs no large shm segment) and
+    # no vLLM cache mounts; the HF cache is mounted read-only.
+    podman_flags:
+      - "--device nvidia.com/gpu=all"
+      - "--group-add keep-groups"
+      - "-p 127.0.0.1:${PORT}:8000"
+      - "-v {{ podman_cache_base }}/huggingface:/root/.cache/huggingface:ro,z"
+    vllm_image: "ghcr.io/ggml-org/llama.cpp:server-cuda13-v1.1.1"
+    # llama-server arguments (the image's entrypoint is llama-server).
+    vllm_args:
+      - "-m /root/.cache/huggingface/hub/models--unsloth--Qwen4-35B-A3B-GGUF/snapshots/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf"
+      - "--mmproj /root/.cache/huggingface/hub/models--unsloth--Qwen4-35B-A3B-GGUF/snapshots/3260a77d6f04ad2a5b227b1915b6a1d148140fad/mmproj-BF16.gguf"
+      - "--no-mmproj-offload"
+      - "--alias qwen4-35b-a3b"
+      - "--host 0.0.0.0"
+      - "--port 8000"
+      - "--n-gpu-layers all"
+      - "--override-tensor per_layer_token_embd=CPU"
+      - "--lazy-mode on"
+      - "--fit off"
+      - "--ctx-size 196608"
+      - "--parallel 2"
+      - "--kv-unified"
+      - "--cache-type-k q8_0"
+      - "--cache-type-v q8_0"
+      - "--flash-attn on"
+      - "--spec-type draft-mtp"
+      - "--spec-draft-n-max 2"
+      - "--jinja"
+      - "--temp 1.0"
+      - "--top-p 0.95"
+      - "--top-k 20"
+      - "--min-p 0.0"
+      - "--metrics"
+      - "--no-webui"
+    cmdStop: "podman stop --time 30 --ignore llamacpp-qwen4-35b-a3b"
+    proxy: "http://127.0.0.1:${PORT}"
+    checkEndpoint: "/health"
+    ttl: 0
+    use_model_name: "qwen4-35b-a3b"
+    unload_timeout: 60
+    llama_swap_capabilities:
+      in:
+        - text
+        - image
+      out:
+        - text
+      tools: true
+      context: 196608
+    # opencode's view of the same capabilities; keep in step with
+    # llama_swap_capabilities above.
+    opencode_capabilities:
+      input: [text, image]
+      output: [text]
+      reasoning:
+        supported: true
+        toggle: true
+        effort: [low, high, xhigh]
+    # No `priority` on the historian variant: that is an SGLang eviction hint
+    # (the 27B entries' --radix-eviction-policy priority); llama.cpp has no
+    # equivalent, so historian is plain no-thinking here.
+    opencode_variants:
+      - id: no-thinking
+        body:
+          temperature: 0.7
+          top_p: 0.8
+          presence_penalty: 1.5
+          chat_template_kwargs:
+            enable_thinking: false
+      - id: historian
+        body:
+          temperature: 0.7
+          top_p: 0.8
+          presence_penalty: 1.5
+          chat_template_kwargs:
+            enable_thinking: false
+      - id: low
+        body:
+          chat_template_kwargs:
+            reasoning_effort: low
+      - id: high
+        body:
+          chat_template_kwargs:
+            reasoning_effort: high
       - id: xhigh
         body:
           chat_template_kwargs:

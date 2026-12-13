@@ -618,11 +618,14 @@ them: Context Analysis, Token Monitor, Tokenscope.
 
 The historian summarizes a chunk of conversation and emits a short compartment:
 prefill-heavy, generation-light. It runs on the resident GPU model
-(`desktop/qwen3.8-27b-swift-text`, the default, variant `no-thinking` or `historian`,
+(`desktop/qwen4-35b-a3b`, the default since 2026-12-12, variant `no-thinking` or `historian`,
 deployed by the opencode role to `~/.config/cortexkit/magic-context.jsonc`), since that model is already loaded and
 summarisation needs no reasoning. The historian's model id must always match the model
-the main session uses: the two Qwen entries share one exclusive GPU group, so pointing the
-historian at the other entry would swap models on every request. The historian follows `opencode_default_model` (`opencode_magic_context_historian_model` and
+the main session uses: the desktop models share one exclusive GPU group, so pointing the
+historian at another entry would swap models on every request. On the llama.cpp entry the
+`historian` variant is plain no-thinking: the request priority it adds on the SGLang entries is
+an SGLang cache-eviction hint with no llama.cpp equivalent, and a historian call that arrives
+during a long main-session prefill waits for it (no chunked-prefill interleaving). The historian follows `opencode_default_model` (`opencode_magic_context_historian_model` and
 `opencode_magic_context_historian_variant` override it), and the role refuses to deploy a variant the model does not have.
 Restart opencode after any catalog change.
 
