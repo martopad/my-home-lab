@@ -4,7 +4,8 @@ Current use-cases:
 1. Provision bcachefs storage pools.
 2. Provision nfs servers.
 3. Provision samba servers.
-4. Configure the network (dhcpcd as the only manager, so `network-online.target` is accurate).
+4. Configure the network: NetworkManager as the only manager, so `network-online.target` is accurate (roles
+   `networkmanager_only` and `wired_lan`).
 
 How to use:
 The inventory and the host variables are not in this repository (they hold the storage UUID and the network). They live

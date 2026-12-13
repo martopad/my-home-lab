@@ -21,16 +21,18 @@
         groups: [samba_targets]
       changed_when: false  # bookkeeping, not a change on the host
       when: is_samba
-    - name: Get hosts where dhcpcd is the only network manager
-      add_host:
-        name: "{{ inventory_hostname }}"
-        groups: [dhcpcd_targets]
-      changed_when: false  # bookkeeping, not a change on the host
-      when: network_via_dhcpcd | default(false)
 
-- hosts: [dhcpcd_targets]
+# NetworkManager is the only network manager (networkmanager_only: enables NM and its wait-online unit, disables
+# systemd-networkd and dhcpcd, all for the next boot) and owns the Ethernet profile (wired_lan: DHCP bound to the
+# port's MAC, Wake-on-LAN armed). Gates: networkmanager_only_managed and wired_lan_managed in the host's host_vars.
+# wired_lan activates its profile when it is not the active one, which re-runs DHCP on the port: reserve the address
+# for the port's MAC on the router (as for the m5 boxes) so it comes back the same.
+- hosts: [homelab]
   roles:
-    - role: configure_network
+    - role: networkmanager_only
+      tags: [networkmanager_only]
+    - role: wired_lan
+      tags: [wired_lan]
   remote_user: root
 
 - hosts: [bcachefs_targets]

@@ -5,7 +5,7 @@
 # Templates: inventory.example.yaml and host_vars/*.example.yaml.
 #
 # local_ai.yaml       group vllm    llama-swap, opencode, the Strix Halo pool (the desktop and m5ai01/m5ai02)
-# storage_server.yaml group homelab bcachefs storage pool, NFS, Samba, dhcpcd (un100d03)
+# storage_server.yaml group homelab bcachefs storage pool, NFS, Samba, NetworkManager (un100d03)
 # portage_git.yaml    all hosts     gentoo ebuild repository over git (only with --tags portage_git)
 # firewall.yaml       all hosts     nftables host firewall (only with --tags firewall, one host at a time)
 # resolver.yaml       all hosts     systemd-resolved policy, LLMNR off (only with --tags resolver)

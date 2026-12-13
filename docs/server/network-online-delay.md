@@ -3,6 +3,11 @@
 Host: `un100d03` (see `host_vars/un100d03.yaml` in my-home-lab-site-config)
 Found: 2026-12-06 (while recovering the box after a failed kernel update)
 Status: **fixed on the box and in this repo** (role `configure_network`, see "In Ansible").
+**Superseded 2026-12-13:** the box moved from dhcpcd to NetworkManager, the manager the other lab hosts and
+gentoo-bootstrap use. `NetworkManager-wait-online` now holds `network-online.target` until NM's connections are up;
+the role `networkmanager_only` enables it and keeps systemd-networkd (and dhcpcd) disabled, and `wired_lan` owns the
+Ethernet profile. The dhcpcd drop-in below and the `configure_network` role are gone. The analysis stays as the
+record of why systemd-networkd must stay off.
 All box timestamps below are UTC (the box logs in UTC).
 
 ## Symptom
