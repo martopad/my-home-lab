@@ -3,7 +3,7 @@
 # Owns ONE autofs map file; /etc/autofs/auto.master must already point at it, for example
 #   /mnt/automount /etc/autofs/example.misc --timeout=60 --ghost
 # and this role does not touch it. Run it on the desktop with become (play "Desktop NFS automounts" in local_ai.yaml):
-#   ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml local_ai.yaml -l localhost --tags autofs_nfs
+#   ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml local_ai.yaml -l desktop --tags autofs_nfs
 
 autofs_nfs_managed: false
 

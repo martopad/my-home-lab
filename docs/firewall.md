@@ -84,7 +84,7 @@ ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml firewall.yaml -
   -l m5ai02 -e ansible_user=root -e ansible_private_key_file=$ROOT_KEY
 ```
 
-The NAS plays already connect as root (`-l un100d03`); the desktop is `-l localhost` and runs with `become` (`-K` once
+The NAS plays already connect as root (`-l un100d03`); the desktop is `-l desktop` and runs with `become` (`-K` once
 sudo asks for a password).
 
 ### Before the first run on a host

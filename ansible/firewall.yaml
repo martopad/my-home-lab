@@ -10,8 +10,8 @@
 #     The NAS plays connect as root already: -l un100d03. Reach it by ADDRESS (ansible_host), not by a name
 #     that resolves over LLMNR/IPv6 link-local: the role refuses to load when the address you connect from is
 #     not in firewall_ssh_from.
-#   desktop (localhost): runs with become, so add -K once sudo asks for a password
-#     ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml firewall.yaml --tags firewall -l localhost
+#   desktop: runs with become, so add -K once sudo asks for a password
+#     ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml firewall.yaml --tags firewall -l desktop
 #
 # Check first, it only reads: add --check --diff. The first real run of a host should use
 # firewall_mode: audit (host_vars), which logs what enforce would drop and accepts everything.
@@ -20,7 +20,7 @@
 # provision_samba_server, included below for the hosts that have is_nfs / is_samba.
 
 - name: Firewall (servers, root connection, one at a time)
-  hosts: all:!localhost
+  hosts: all:!desktop
   gather_facts: false
   serial: 1
   any_errors_fatal: true
@@ -44,7 +44,7 @@
     - firewall
 
 - name: Firewall (the desktop)
-  hosts: localhost
+  hosts: desktop
   gather_facts: false
   become: true
   tags: [firewall, never]

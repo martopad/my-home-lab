@@ -16,7 +16,7 @@
 # Idempotent: when the tree already has a .git and portage reports
 # sync-type git, nothing happens. Gated on portage_gentoo_git_managed.
 # Needs root: run with a root connection (the m5ai boxes' prod user has no
-# sudo) or as a sudo-capable user (localhost). See portage_git.yaml.
+# sudo) or as a sudo-capable user (the desktop). See portage_git.yaml.
 #
 # If a step fails after the old tree was moved, the rescue puts it back.
 

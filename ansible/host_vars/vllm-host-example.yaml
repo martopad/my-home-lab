@@ -16,7 +16,7 @@
 #llama_swap_models: []      # this host's model definitions (args/images are
 #                           # GPU-specific); omit to inherit target_models
 #opencode_managed: false    # true only on the box that runs the opencode
-#                           # client (localhost); default false
+#                           # client (the desktop); default false
 #nvidia_cdi_managed: false  # false on AMD/Strix Halo boxes (no nvidia-ctk);
 #                           # default true
 #llama_swap_install: false  # true: install llama-swap (portage sci-misc/

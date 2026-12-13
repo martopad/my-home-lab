@@ -1,7 +1,7 @@
 ---
 # Deployment gate: `llama_swap_deploy` (host_vars; default false —
 # fail-closed, so a new box in the vllm group does not get a premature
-# config/unit before podman and the binary exist. localhost sets it
+# config/unit before podman and the binary exist. The desktop sets it
 # true in its host_vars.)
 #
 # User-scope files belong to the SERVICE user (`llama_swap_user`,

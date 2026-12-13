@@ -15,7 +15,7 @@
 #     -l un100d03 -u root [--check --diff]
 #   # this desktop (local connection, sudo): add -K if sudo asks for a password
 #   ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml site.yaml --tags portage_git \
-#     -l localhost -K [--check --diff]
+#     -l desktop -K [--check --diff]
 #
 # Hosts that are already git report so and change nothing.
 - name: Gentoo ebuild repository over git

@@ -51,7 +51,7 @@
 # Desktop NFS automounts (autofs_nfs role): the autofs map the desktop mounts the NAS shares from. Runs only on a host that sets
 # autofs_nfs_managed in its host_vars (the desktop); needs root, so it escalates with become.
 - name: Desktop NFS automounts
-  hosts: localhost
+  hosts: desktop
   become: true
   roles:
     - role: autofs_nfs
@@ -60,7 +60,7 @@
 # Desktop: NetworkManager is the network manager, so systemd-networkd and its wait-online unit (which times out after ~2 minutes
 # every boot and delays network-online.target) go. Runs only where networkmanager_only_managed is set; needs root, so become.
 - name: Desktop network manager policy
-  hosts: localhost
+  hosts: desktop
   become: true
   roles:
     - role: networkmanager_only

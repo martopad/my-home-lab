@@ -6,21 +6,21 @@
 #     ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml resolver.yaml --tags resolver \
 #       -l m5ai01,m5ai02 -e ansible_user=root -e ansible_private_key_file=$ROOT_KEY
 #     ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml resolver.yaml --tags resolver -l un100d03
-#   desktop (localhost): runs with become
-#     ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml resolver.yaml --tags resolver -l localhost
+#   desktop: runs with become
+#     ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml resolver.yaml --tags resolver -l desktop
 #
 # Gate: resolver_managed in the host's host_vars. Add --check --diff to preview. Restarting systemd-resolved drops its
 # cache for a moment; nothing else is touched.
 
 - name: Resolver policy (servers, root connection)
-  hosts: all:!localhost
+  hosts: all:!desktop
   gather_facts: false
   tags: [resolver, never]
   roles:
     - resolver
 
 - name: Resolver policy (the desktop)
-  hosts: localhost
+  hosts: desktop
   gather_facts: false
   become: true
   tags: [resolver, never]

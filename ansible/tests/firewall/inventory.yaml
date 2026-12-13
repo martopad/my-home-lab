@@ -7,7 +7,7 @@ all:
   children:
     vllm:
       hosts:
-        localhost:
+        desktop:
           ansible_connection: local
         m5ai01:
           ansible_host: 192.0.2.52

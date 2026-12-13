@@ -14,7 +14,7 @@ private `my-home-lab-site-config` checkout next to this one. Start from the exam
 
 ```bash
 cp ansible/inventory.example.yaml ../my-home-lab-site-config/inventory.yaml          # then edit
-cp ansible/host_vars/m5ai01.example.yaml ../my-home-lab-site-config/host_vars/m5ai01.yaml   # likewise m5ai02, localhost
+cp ansible/host_vars/m5ai01.example.yaml ../my-home-lab-site-config/host_vars/m5ai01.yaml   # likewise m5ai02, desktop
 cd ansible
 ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml site.yaml --check --diff
 ```
@@ -27,7 +27,7 @@ playbook stops at start-up with a hint if it was run without one. `docs/local-ai
 | Model | Status | Where |
 |---|---|---|
 | DeepSeek V4.1 Flash (DS41) on the two-box Strix Halo pool (strix engine, expert-TP2 over USB4) behind `ds41-guard` | **supported** | `ansible/roles/strix_ds41`, `ansible/roles/ds41_guard`, `docs/local-ai/ds41.md` |
-| Qwen3.8 27B on the desktop GPU (SGLang with MTP): Swift 1.5 (default) and the Gittensor build | supported | `ansible/group_vars/vllm.yaml`, `host_vars/localhost.yaml` |
+| Qwen3.8 27B on the desktop GPU (SGLang with MTP): Swift 1.5 (default) and the Gittensor build | supported | `ansible/group_vars/vllm.yaml`, `host_vars/desktop.yaml` |
 | GLM-5.3-Flash pair | experimental | branch `experimental/glm` |
 | MiniMax M3.1 Flash (MM31) pair | experimental | branch `experimental/mm31` |
 

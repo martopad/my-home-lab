@@ -33,7 +33,7 @@ run() {  # name, then ansible-playbook args; prints the recap, records the statu
 
 run "routine pass (all hosts)"
 if [ -n "${ROOT_KEY:-}" ]; then
-  run "root pass (model boxes)" -l 'vllm:!localhost' \
+  run "root pass (model boxes)" -l 'vllm:!desktop' \
     -e ansible_user=root -e "ansible_private_key_file=$ROOT_KEY" \
     -e system_base_managed=true -e stuff_overlay_managed=true \
     -e strix_kernel_policy_managed=true -e wired_lan_managed=true

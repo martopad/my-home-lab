@@ -13,7 +13,7 @@ all:
         # the m5ai01 LAN address; group_vars/vllm.yaml (public repo) refers to it by name
         pool_m5ai01_ip: 192.0.2.52
       hosts:
-        localhost:
+        desktop:
           ansible_connection: local
         # Strix Halo box: AMD gfx1151 (Radeon 8060S), 128 GB unified.
         # Deployed under the dedicated, key-only `prod` user (rootless

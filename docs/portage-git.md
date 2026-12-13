@@ -16,7 +16,7 @@ Strix Halo boxes have no sudo), so run it explicitly, one connection style per h
     # the NAS
     ansible-playbook -i $INV site.yaml --tags portage_git -l un100d03 -u root --check --diff
     # this desktop
-    ansible-playbook -i $INV site.yaml --tags portage_git -l localhost -K --check --diff
+    ansible-playbook -i $INV site.yaml --tags portage_git -l desktop -K --check --diff
 
 Drop `--check --diff` for the real run. A host that is already git reports "already git, nothing to do".
 

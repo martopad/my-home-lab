@@ -1,6 +1,6 @@
 ---
 # Deployment gate: `opencode_managed` (host_vars; true only on the box
-# that runs the opencode client — localhost. Other model boxes serve
+# that runs the opencode client — the desktop. Other model boxes serve
 # models, they don't host the client, so the default is false).
 - name: Ensure opencode config directory exists
   file:
