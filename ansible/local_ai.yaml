@@ -57,8 +57,9 @@
     - role: autofs_nfs
       tags: [autofs_nfs]
 
-# Desktop: NetworkManager is the network manager, so systemd-networkd and its wait-online unit (which times out after ~2 minutes
-# every boot and delays network-online.target) go. Runs only where networkmanager_only_managed is set; needs root, so become.
+# Desktop: NetworkManager is the network manager: it and its wait-online unit stay enabled, systemd-networkd and its wait-online
+# unit (which times out after ~2 minutes every boot and delays network-online.target) and dhcpcd go. Runs only where
+# networkmanager_only_managed is set; needs root, so become.
 - name: Desktop network manager policy
   hosts: desktop
   become: true

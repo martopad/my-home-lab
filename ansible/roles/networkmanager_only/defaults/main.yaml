@@ -1,7 +1,9 @@
 ---
-# Hosts whose network is NetworkManager's: systemd-networkd manages no link there, so its wait-online unit waits for
-# a link it will never have and holds network-online.target back for ~2 minutes on every boot (it times out). Gate:
-# networkmanager_only_managed. Takes effect at the next boot; it does not stop anything that runs now (use
-# `systemctl reset-failed systemd-networkd-wait-online` to clear the failed state of the last boot). The storage
-# server does the same job in configure_network, where dhcpcd is the manager.
+# Hosts whose network is NetworkManager's (the desktop, the storage server). The role enables NetworkManager and
+# NetworkManager-wait-online, and disables systemd-networkd, its wait-online unit and dhcpcd (when installed).
+# systemd-networkd manages no link on these hosts, so its wait-online unit would wait for a link it never gets and
+# hold network-online.target back for ~2 minutes on every boot (docs/server/network-online-delay.md); dhcpcd next to
+# NetworkManager gives the NIC a second lease. Gate: networkmanager_only_managed. Takes effect at the next boot; it
+# does not start or stop anything that runs now (use `systemctl reset-failed systemd-networkd-wait-online` to clear
+# the failed state of the last boot). The wired_lan role owns the Ethernet profile NetworkManager brings up.
 networkmanager_only_managed: false

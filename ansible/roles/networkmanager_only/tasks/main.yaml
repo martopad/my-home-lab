@@ -1,4 +1,17 @@
 ---
+# NetworkManager is the one network manager: it and its wait-online unit are enabled, and the other two a Gentoo box
+# can carry (systemd-networkd, dhcpcd) are disabled. Every change takes effect at the next boot: nothing is started
+# or stopped now, so a run over SSH never drops the link it runs over.
+
+- name: Enable NetworkManager and its wait-online unit (network-online.target waits for NM's connections)
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+  loop:
+    - NetworkManager.service
+    - NetworkManager-wait-online.service
+  when: (networkmanager_only_managed | default(false)) | bool
+
 - name: Disable systemd-networkd (NetworkManager is the network manager)
   ansible.builtin.systemd_service:
     name: "{{ item }}"
@@ -7,3 +20,21 @@
     - systemd-networkd.service
     - systemd-networkd-wait-online.service
   when: (networkmanager_only_managed | default(false)) | bool
+
+# dhcpcd next to NetworkManager gives the NIC two DHCP leases (see docs/firewall.md). The unit is only there while
+# net-misc/dhcpcd is installed; once it is removed there is nothing to disable.
+- name: Is a dhcpcd unit installed
+  ansible.builtin.command: systemctl list-unit-files --no-legend dhcpcd.service
+  register: networkmanager_only_dhcpcd
+  changed_when: false
+  failed_when: networkmanager_only_dhcpcd.rc not in [0, 1]   # 1 = no such unit file
+  check_mode: false
+  when: (networkmanager_only_managed | default(false)) | bool
+
+- name: Disable dhcpcd (NetworkManager is the network manager)
+  ansible.builtin.systemd_service:
+    name: dhcpcd.service
+    enabled: false
+  when:
+    - (networkmanager_only_managed | default(false)) | bool
+    - networkmanager_only_dhcpcd.stdout | trim | length > 0
