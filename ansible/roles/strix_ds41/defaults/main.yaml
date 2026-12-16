@@ -50,42 +50,56 @@ strix_ds41_bin_serve: "/build/strix-engine-lab/build/strix-deepseek41-serve"
 # the same path the serve binary expects; the DS41 serve + tokenize live in
 # it).
 #
-# Engine pin: hyukudan/strix-halo-engine-lab 24f3c7da (2026-12-10, CI green on
-# hosts only), built in /home/prod/strix-engine-lab-24f3c7da on both boxes
-# (trellis a34516bf; upstream's flags except hipBLASLt, see BUILD NOTE; built with
-# the strix-ds41-build.sh this role deploys, see "Building the engine" in
-# docs/local-ai/ds41.md). Over the
-# previous pin it brings the lockstep prefix commit (the two ranks can no
-# longer keep different prefix-cache entries after a host allocation or disk
-# read fails on one of them) and the dispatch keepalive / eager decode channel
-# (about 1-3 % decode). A request without temperature still decodes greedy.
+# Engine pin: hyukudan/strix-halo-engine-lab 9aab39ac (upstream main 2026-12-16),
+# built in /home/prod/strix-engine-lab-9aab39ac on both boxes (trellis a34516bf,
+# unchanged; upstream's flags except hipBLASLt, RDMA and MiniMax, see BUILD NOTE;
+# built with the strix-ds41-build.sh this role deploys, see "Building the engine"
+# in docs/local-ai/ds41.md). For our native-route exact serve this bump brings
+# little that is on by default (bit-exact host-side trims); its new DS41 speed
+# levers (HIP graphs for batch decode and the drafter) are opt-in and wait for a
+# pair receipt. It also takes the DS41 request defaults from the 1214 model data
+# (thinking on, 16384 max tokens): the launchers pin the old values, see
+# strix_ds41_default_thinking. Its stop tokens are [1, 128805, 128803] + eos
+# (no flag for that).
 # BUILD NOTE: configure with -DSTRIX_HIPBLASLT_LIBRARY=/nonexistent/hipblaslt-disabled.
 # From 24f3c7da the CMake auto-detects hipBLASLt and links it; the libhipblaslt.so
 # in the strix-mm31 image has no loadable gfx1151 device code, so such a binary
 # aborts at HIP init ("Cannot retrieve Static function, error: 218") before it
 # prints anything. It only backs the opt-in FP16 prefill route, which we do not use.
-# Check a new build with `readelf -d strix-deepseek41-serve | grep hipblaslt` (must be
-# empty) and the serve --print-effective-config preflight before the first load.
-# Both ranks must run the same build: flip this on both boxes together.
-# ROLLBACK: the previous pin db589bf6 (DS41 temperature sampling, #966) is still
-# built in /home/prod/strix-engine-lab-next/build: set this back, re-run the
-# role, and (the older engine has no --serve-route) set strix_ds41_serve_route
-# to "" so the flag is not rendered.
-strix_ds41_engine_build_dir: "{{ strix_ds41_engine_src_dir }}/build"
+# From 9aab39ac the build also switches off the RoCE RDMA transport (new, default
+# ON, links libibverbs when rdma-core is present; we run USB4) and the MiniMax
+# family (now default ON; we only build DS41 targets).
+# Check a new build with `readelf -d strix-deepseek41-serve | grep -E 'hipblaslt|ibverbs'`
+# (must be empty) and the serve --print-effective-config preflight before the first load.
+# Both ranks must run the same build (the pair hello checks it): flip this on both
+# boxes together.
+# ROLLBACK: the previous pin 24f3c7da is still built in
+# /home/prod/strix-engine-lab-24f3c7da/build: set the rev and src dir back and
+# re-run the role. It accepts every flag the launchers pass, including
+# --default-thinking and --default-max-tokens. (The pin before that, db589bf6 in
+# /home/prod/strix-engine-lab-next, also needs strix_ds41_serve_route: "".)
+# The build the launchers RUN. Deliberately not derived from
+# strix_ds41_engine_src_dir: a bump changes the rev/src dir first and re-runs the
+# role to render the build script, and the launchers must keep pointing at the
+# live build until both new builds pass (see "Building the engine"). Flip it to
+# "{{ strix_ds41_engine_src_dir }}/build" as the last step of a bump.
+# Bump to 9aab39ac pending: still the 24f3c7da build.
+strix_ds41_engine_build_dir: "/home/prod/strix-engine-lab-24f3c7da/build"
 
 # Engine build (~/strix-ds41-build.sh, rendered from these; run by hand on both
 # boxes, never by the playbook). Bumping the engine = change the rev and the
-# src dir here, run the script on both boxes, check BUILD-RECEIPT matches, then
-# re-run the role. Keep the previous src dir around as the rollback.
+# src dir here and re-run the role, run the script on both boxes, check
+# BUILD-RECEIPT matches, then flip strix_ds41_engine_build_dir and re-run the
+# role. Keep the previous src dir around as the rollback.
 strix_ds41_engine_repo: "https://github.com/hyukudan/strix-halo-engine-lab.git"
-strix_ds41_engine_rev: "24f3c7da68ef99c85ca2a3ecae264e7a3f40b498"
-strix_ds41_engine_src_dir: "/home/prod/strix-engine-lab-24f3c7da"
+strix_ds41_engine_rev: "9aab39acfe72ba18ce153cebc9dc63f4340d03f0"
+strix_ds41_engine_src_dir: "/home/prod/strix-engine-lab-9aab39ac"
 # Optional local clone whose git objects seed a first clone (saves the download).
-strix_ds41_build_seed_dir: "/home/prod/strix-engine-lab-next"
+strix_ds41_build_seed_dir: "/home/prod/strix-engine-lab-24f3c7da"
 # Trellis: prebuilt libstrix_trellis.a, checked out at this exact commit.
 strix_ds41_trellis_src_dir: "/home/prod/strix-trellis-a345"
 strix_ds41_trellis_rev: "a34516bf91b9c66166bf6d3678d10fc68d6c122c"
-strix_ds41_build_logs_dir: "/home/prod/ds41-build-logs-24f3c7da"
+strix_ds41_build_logs_dir: "/home/prod/ds41-build-logs-9aab39ac"
 # ninja -j default; override per run with JOBS=N. HIP compiles are memory hungry.
 strix_ds41_build_jobs: 20
 # ROCm SDK inside the base image (the compiler and CMake prefix).
@@ -129,7 +143,7 @@ strix_ds41_hash_cache_dir: "/home/prod/.cache/strix-engine/file-sha256"
 # two-node range; see the context-ceiling note). rank0 binds the llama-swap-
 # assigned ${PORT} via --http-port (the router proxies it); the rank1 worker
 # does not serve HTTP.
-strix_ds41_profile: "default"
+strix_ds41_profile: "exact"
 strix_ds41_transport: "usb4auto"
 strix_ds41_context: 524288
 strix_ds41_slots: 2
@@ -145,6 +159,15 @@ strix_ds41_prefill_rows: "auto"
 # flag, which is what an engine without --serve-route needs (rollback). Both
 # ranks must agree.
 strix_ds41_serve_route: "native"
+# Request defaults (--default-thinking on|off, --default-max-tokens N): what a
+# request gets when it does not say whether to think or how many tokens to
+# generate. Engine 9aab39ac takes these from the 1214 model data for every DS41
+# serve (thinking on, 16384); 24f3c7da and older had off and 1024. Pinned to the
+# old values: ds41-guard assumes them (prompt.thinking_settings treats an unset
+# thinking flag as off; config default_max_tokens = 1024), so change both
+# together. Rendered on both ranks (both values feed the serve's config identity).
+strix_ds41_default_thinking: "off"
+strix_ds41_default_max_tokens: 1024
 # Bounded agent prefix retention (strix-deepseek41-serve). The engine default
 # (--cache-profile agent) caps the prefix cache at 512 MiB/rank, which cannot
 # hold a large multi-turn agent conversation, so every turn re-prefills most

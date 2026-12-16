@@ -233,7 +233,8 @@ vllm_endpoints:
             toggle: true
         variants:
           # DS41 (DeepSeek-V4.1-Flash) thinks OFF by default: the serve runs
-          # with default_thinking=false (confirmed via /v1/capabilities), so a
+          # with default_thinking=false (confirmed via /v1/capabilities; since
+          # engine 9aab39ac pinned by strix_ds41_default_thinking), so a
           # request that sets neither enable_thinking nor reasoning_effort runs
           # in chat mode (no reasoning_content). To turn reasoning ON the
           # request MUST send enable_thinking:true (a bool); reasoning_effort

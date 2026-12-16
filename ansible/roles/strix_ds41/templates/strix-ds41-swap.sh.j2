@@ -17,9 +17,10 @@
 #   status   : show both
 #
 # Serve CLI: strix-deepseek41-serve MODEL.gguf --rank 0 --transport usb4auto
-# --profile default (the exact production config). rank0 runs foreground with
-# --rm --init so llama-swap's SIGTERM/cmdStop semantics stay clean (same
-# contract as mm31-swap.sh).
+# --profile exact (the production config). --default-thinking and
+# --default-max-tokens pin the request defaults ds41-guard assumes. rank0 runs
+# foreground with --rm --init so llama-swap's SIGTERM/cmdStop semantics stay
+# clean (same contract as mm31-swap.sh).
 #
 # PREREQ: both boxes boot the strix-qualified kernel
 # ({{ strix_ds41_release }}) and the /home/prod/models/ds41 layout is in place
@@ -103,6 +104,7 @@ case "${1:-run}" in
       "$IMAGE" "$BIN" "$MAIN" --rank 0 --transport {{ strix_ds41_transport }} --profile {{ strix_ds41_profile }} \
       --http-port "${PORT}" --context {{ strix_ds41_context }} --slots {{ strix_ds41_slots }} \
       --prefill-path {{ strix_ds41_prefill_path }} --prefill-rows {{ strix_ds41_prefill_rows }}{% if strix_ds41_serve_route %} --serve-route {{ strix_ds41_serve_route }}{% endif %} \
+      --default-thinking {{ strix_ds41_default_thinking }} --default-max-tokens {{ strix_ds41_default_max_tokens }} \
       --prefix-cache-mb {{ strix_ds41_prefix_cache_mb }} \
       --prefix-reserve-mb {{ strix_ds41_prefix_reserve_mb }} \
       --connect-timeout {{ strix_ds41_connect_timeout }} --peer-timeout {{ strix_ds41_peer_timeout }} \

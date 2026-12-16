@@ -17,6 +17,10 @@
 # libhipblaslt.so in the base image has no loadable gfx1151 device code, so a binary that links
 # it aborts at HIP init ("Cannot retrieve Static function, error: 218"). It only backs an opt-in
 # FP16 prefill route that we do not use. The script refuses to finish if a binary still needs it.
+#
+# The RoCE RDMA transport (default ON since 9aab39ac; links libibverbs when rdma-core is in the
+# image) and the MiniMax family (default ON) are switched off too: the pair runs on USB4 and only
+# DS41 targets are built. The libibverbs check below keeps the link deps like-for-like.
 set -euo pipefail
 
 BASE_IMG="{{ strix_ds41_image }}"
@@ -72,6 +76,8 @@ cmake -S . -B build -G Ninja \
   -DSTRIX_FAMILY_DEEPSEEK41=ON \
   -DBUILD_TESTING=OFF \
   -DSTRIX_HIPBLASLT_LIBRARY=/nonexistent/hipblaslt-disabled \
+  -DSTRIX_USE_RDMA_TRANSPORT=OFF \
+  -DSTRIX_FAMILY_MINIMAX=OFF \
   -DSTRIX_DS41_TRELLIS=ON \
   -DSTRIX_DS41_TRELLIS_API=dense_r1 \
   -DSTRIX_DS41_TRELLIS_LIBRARY="/build/strix-trellis-a345/$TRELLIS_LIB" \
@@ -79,13 +85,13 @@ cmake -S . -B build -G Ninja \
 # shellcheck disable=SC2086  # TARGETS is a space separated list on purpose
 ninja -C build -j "$JOBS" $TARGETS 2>&1 | tee -a "/logs/$HOST-engine-build.log"
 
-echo "==> hipBLASLt must not be linked (it aborts at HIP init on this image)"
+echo "==> hipBLASLt (aborts at HIP init on this image) and libibverbs (RDMA, unused) must not be linked"
 for b in $TARGETS; do
-  if readelf -d "build/$b" | grep -q -i hipblaslt; then
-    echo "FAIL: build/$b links hipBLASLt"; exit 4
+  if readelf -d "build/$b" | grep -q -i -E 'hipblaslt|ibverbs'; then
+    echo "FAIL: build/$b links hipBLASLt or libibverbs"; exit 4
   fi
 done
-echo "ok: no binary needs hipBLASLt"
+echo "ok: no binary needs hipBLASLt or libibverbs"
 
 # Provenance next to the binaries; compare the sha256 lines between the two boxes.
 {
