@@ -83,8 +83,9 @@ strix_ds41_bin_serve: "/build/strix-engine-lab/build/strix-deepseek41-serve"
 # role to render the build script, and the launchers must keep pointing at the
 # live build until both new builds pass (see "Building the engine"). Flip it to
 # "{{ strix_ds41_engine_src_dir }}/build" as the last step of a bump.
-# Bump to 9aab39ac pending: still the 24f3c7da build.
-strix_ds41_engine_build_dir: "/home/prod/strix-engine-lab-24f3c7da/build"
+# 9aab39ac since 2026-12-16 (built on both boxes, BUILD-RECEIPTs identical,
+# preflight matches the 24f3c7da build apart from two pack report lines).
+strix_ds41_engine_build_dir: "{{ strix_ds41_engine_src_dir }}/build"
 
 # Engine build (~/strix-ds41-build.sh, rendered from these; run by hand on both
 # boxes, never by the playbook). Bumping the engine = change the rev and the
