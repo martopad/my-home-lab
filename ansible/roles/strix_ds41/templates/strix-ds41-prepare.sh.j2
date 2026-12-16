@@ -10,7 +10,9 @@
 # What the serve looks for: the serve runs expert-parallel, so the pack is the EP + packed layout
 # (identity ds41-expert-ep-v1), found under STRIX_DS41_PREPARED_ROOT by a name derived from the main
 # model file, the overlay file and the trellis env. This script therefore uses the launchers' exact
-# model, overlay and identity env (strix_ds41_identity_env) and the engine build they run. A pack is
+# model, overlay and identity env (strix_ds41_identity_env) and the engine build they run, minus
+# STRIX_DS41_TRELLIS=0: the serve's pair defaults unset that (an empty trellis in the pack name), but
+# strix-ds41-prepare-load reads it as a pack directory and fails. A pack is
 # built into a stage dir (the writer refuses an existing destination) and then moved into the root.
 set -euo pipefail
 
@@ -33,7 +35,7 @@ podman run --rm --init \
   -v {{ strix_ds41_engine_build_dir }}:/build/strix-engine-lab/build:ro \
   -v "$STAGE":/stage \
   -v {{ strix_ds41_hash_cache_dir }}:/hash-cache -e STRIX_HASH_CACHE=/hash-cache \
-  {% for e in strix_ds41_identity_env %}-e {{ e }} {% endfor %}\
+  {% for e in strix_ds41_identity_env if e != 'STRIX_DS41_TRELLIS=0' %}-e {{ e }} {% endfor %}\
   "$IMAGE" /build/strix-engine-lab/build/strix-ds41-prepare-load \
   {{ strix_ds41_main_model }} "/stage/$DEST" "$RANK" ep {{ strix_ds41_overlay }} 40 packed
 mv "$STAGE/$DEST" "$ROOT/"
