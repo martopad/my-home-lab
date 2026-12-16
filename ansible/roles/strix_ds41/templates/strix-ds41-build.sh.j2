@@ -33,7 +33,9 @@ TRELLIS_REV="{{ strix_ds41_trellis_rev }}"
 TRELLIS_LIB="build-a345/libstrix_trellis.a"  # relative to $TRELLIS
 LOGS="{{ strix_ds41_build_logs_dir }}"
 JOBS="${JOBS:-{{ strix_ds41_build_jobs }}}"   # HIP compiles are memory hungry; stay at or below nproc
-TARGETS="strix-deepseek41-serve strix-deepseek41-rank strix-tokenize strix-ds41-prepare-load strix-dist-host-exchange-bench"
+# strix-deepseek41-trimmed: the CPU host forward that collects the overlay imatrix
+# (tools/ds41_requant/cpu-calib.sh); not used by the serve.
+TARGETS="strix-deepseek41-serve strix-deepseek41-rank strix-tokenize strix-ds41-prepare-load strix-dist-host-exchange-bench strix-deepseek41-trimmed"
 mkdir -p "$LOGS"
 HOST="$(hostname)"
 

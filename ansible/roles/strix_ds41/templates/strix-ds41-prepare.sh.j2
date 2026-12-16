@@ -1,0 +1,41 @@
+#!/bin/bash
+# Managed by Ansible (role strix_ds41). Builds this box's prepared expert pack for model set
+# {{ strix_ds41_model_set }} (rank {{ 0 if strix_ds41_pair_role == 'rank0' else 1 }}).
+#
+# Not run by the playbook: it reads the whole main model and writes ~72 GB. Run it by hand on BOTH
+# boxes with the pair unloaded, after the weights of the set are in place and before the first load:
+#
+#   ~/strix-ds41-prepare.sh
+#
+# What the serve looks for: the serve runs expert-parallel, so the pack is the EP + packed layout
+# (identity ds41-expert-ep-v1), found under STRIX_DS41_PREPARED_ROOT by a name derived from the main
+# model file, the overlay file and the trellis env. This script therefore uses the launchers' exact
+# model, overlay and identity env (strix_ds41_identity_env) and the engine build they run. A pack is
+# built into a stage dir (the writer refuses an existing destination) and then moved into the root.
+set -euo pipefail
+
+RANK="{{ 0 if strix_ds41_pair_role == 'rank0' else 1 }}"
+IMAGE="{{ strix_ds41_image }}"
+MODELS="{{ strix_ds41_model_dir }}"
+ROOT="{{ strix_ds41_prepared_root }}"
+STAGE="$(dirname "$ROOT")/ds41-prepared-stage"
+DEST="rank${RANK}-ep-$(date +%s)"
+LOG="$HOME/strix-ds41-prepare-{{ strix_ds41_model_set }}-rank${RANK}.log"
+
+if podman container exists {{ strix_ds41_container_rank0 if strix_ds41_pair_role == 'rank0' else strix_ds41_container_rank1 }}; then
+  echo "the DS41 rank container is running: unload the pair first"; exit 2
+fi
+mkdir -p "$STAGE" "$ROOT"
+exec > >(tee -a "$LOG") 2>&1
+echo "=== $(date '+%F %T') model set {{ strix_ds41_model_set }}, rank $RANK -> $ROOT/$DEST"
+podman run --rm --init \
+  -v "$MODELS":/models:ro \
+  -v {{ strix_ds41_engine_build_dir }}:/build/strix-engine-lab/build:ro \
+  -v "$STAGE":/stage \
+  -v {{ strix_ds41_hash_cache_dir }}:/hash-cache -e STRIX_HASH_CACHE=/hash-cache \
+  {% for e in strix_ds41_identity_env %}-e {{ e }} {% endfor %}\
+  "$IMAGE" /build/strix-engine-lab/build/strix-ds41-prepare-load \
+  {{ strix_ds41_main_model }} "/stage/$DEST" "$RANK" ep {{ strix_ds41_overlay }} 40 packed
+mv "$STAGE/$DEST" "$ROOT/"
+echo "=== $(date '+%F %T') done: $ROOT/$DEST ($(du -sh "$ROOT/$DEST" | cut -f1))"
+ls -1 "$ROOT"

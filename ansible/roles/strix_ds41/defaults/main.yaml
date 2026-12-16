@@ -106,28 +106,67 @@ strix_ds41_build_jobs: 20
 # ROCm SDK inside the base image (the compiler and CMake prefix).
 strix_ds41_build_sdk_dir: "/opt/python/lib/python3.14/site-packages/_rocm_sdk_devel"
 
-# The main model FILE (the serve resolver's root; the overlay/trellis/drafter
-# are auto-discovered from its dir + pinned by the STRIX_DS41_* env below).
-strix_ds41_main_model: "/models/DeepSeek-V4.1-Flash-1017-Q2.gguf"
+# Model set: which checkpoint the pair serves. Each set names its host weights
+# dir (mounted :ro at /models), the main model FILE (the serve resolver's root;
+# the DSpark drafter and its vocab are auto-discovered from that dir), the dense
+# overlay, the trellis packs ("" = none: the launchers then pass
+# STRIX_DS41_TRELLIS=0) and its own prepared-pack root. Switching sets = change
+# strix_ds41_model_set, re-run the role, reload the pair. Both ranks must agree.
+#   1017: production since 2026-11-21. Q2 GGUF from kyuz0 @ 20408f69 + hyukudan's
+#         c-u6 overlay + ours-K4/K5 trellis (mix-B). Unversioned packs: the
+#         engine admits them for the 1017 revision only.
+#   1214: DeepSeek 1214 rev 8108c1f4 (the engine's pinned 1214 revision). Main
+#         model antirez @ d87feb39 (same tensor layout as the 1017 Q2), drafter
+#         kyuz0 @ 7f02dc00, c-u6-1214.gguf built locally with requant.py (the
+#         recipe that reproduces the 1017 c-u6 bit for bit), vocab/ copied from
+#         the 1017 set (same tokenizer). No 1214 trellis packs exist yet.
+strix_ds41_model_set: "1017"
+strix_ds41_model_sets:
+  "1017":
+    model_dir: "/home/prod/models/ds41"
+    main_model: "/models/DeepSeek-V4.1-Flash-1017-Q2.gguf"
+    overlay: "/models/c-u6.gguf"
+    trellis: "/models/ours-K4"
+    trellis_mix_head: "/models/ours-K5"
+    prepared_root: "/home/prod/.cache/strix/ds41-prepared"
+  "1214":
+    model_dir: "/home/prod/models/ds41-1214"
+    main_model: "/models/DeepSeek-V4.1-Flash-1214-IQ2_XXS-Q2_K-imatrix.gguf"
+    overlay: "/models/c-u6-1214.gguf"
+    trellis: ""
+    trellis_mix_head: ""
+    prepared_root: "/home/prod/.cache/strix/ds41-prepared-1214"
+strix_ds41_set: "{{ strix_ds41_model_sets[strix_ds41_model_set] }}"
+strix_ds41_main_model: "{{ strix_ds41_set.main_model }}"
 
-# The production identity env (both ranks must match): the dense-U6 overlay +
-# the mix-B trellis attention (ours-K4 every dense site, ours-K5 head) + the
-# DSpark drafter (auto from the model dir when the draft + its vocab are
-# found). Mirrors the ds41-pair production_env() — the exact production
-# default set. All are the ":ro"-mounted /models paths inside the container.
-strix_ds41_overlay: "/models/c-u6.gguf"
-strix_ds41_trellis: "/models/ours-K4"
-strix_ds41_trellis_mix_head: "/models/ours-K5"
+# The production identity env (both ranks must match, and the prepared packs are
+# named after it, so the prepare script uses the same list): the dense-U6
+# overlay + (when the set has packs) the mix-B trellis attention (K4 every dense
+# site, K5 head). Mirrors the ds41-pair production_env(). All are the
+# ":ro"-mounted /models paths inside the container.
+strix_ds41_overlay: "{{ strix_ds41_set.overlay }}"
+strix_ds41_trellis: "{{ strix_ds41_set.trellis }}"
+strix_ds41_trellis_mix_head: "{{ strix_ds41_set.trellis_mix_head }}"
 strix_ds41_trellis_sites: "all"
 strix_ds41_trellis_dense_full: "1"
 strix_ds41_trellis_headout: "1"
 strix_ds41_cb4: "1"
+strix_ds41_identity_env: >-
+  {{ ['STRIX_DS41_OVERLAY=' ~ strix_ds41_overlay, 'STRIX_DS41_CB4=' ~ strix_ds41_cb4]
+     + (['STRIX_DS41_TRELLIS=' ~ strix_ds41_trellis,
+         'STRIX_DS41_TRELLIS_MIX=head=' ~ strix_ds41_trellis_mix_head,
+         'STRIX_DS41_TRELLIS_SITES=' ~ strix_ds41_trellis_sites,
+         'STRIX_DS41_TRELLIS_DENSE_FULL=' ~ strix_ds41_trellis_dense_full,
+         'STRIX_DS41_TRELLIS_HEADOUT=' ~ strix_ds41_trellis_headout]
+        if strix_ds41_trellis else ['STRIX_DS41_TRELLIS=0']) }}
 
-# Rank-local prepared expert pack (built once per node by
-# strix-ds41-prepare-load; bind-mounted :ro at /prepared + pointed at via
-# STRIX_DS41_PREPARED_ROOT; faster startup, same bits). Each box holds its
-# own rank dir (rank0-tp-dup-* / rank1-tp-dup-*).
-strix_ds41_prepared_root: "/home/prod/.cache/strix/ds41-prepared"
+# Rank-local prepared expert pack (built once per node and model set by
+# ~/strix-ds41-prepare.sh; bind-mounted :ro at /prepared + pointed at via
+# STRIX_DS41_PREPARED_ROOT; faster startup, same bits). The serve runs expert-
+# parallel, so the packs are the EP + packed layout (rank<N>-ep-*). A pack is
+# named after the model file, the overlay file and the trellis env, so it must
+# be rebuilt when any of them changes.
+strix_ds41_prepared_root: "{{ strix_ds41_set.prepared_root }}"
 
 # Model-file SHA-256 cache. The engine hashes the whole model file (365.7 GB)
 # on every start unless a digest is cached, keyed on the file's dev/inode/size/
@@ -210,7 +249,7 @@ strix_ds41_peer_timeout: 300
 # against the pinned SHA256SUMS at fetch). (The launchers pass no --model-id,
 # so the engine reports its built-in "deepseek-v4.1-flash"; the unused
 # strix_ds41_model_id variable was removed 2026-11-24.)
-strix_ds41_model_dir: "/home/prod/models/ds41"
+strix_ds41_model_dir: "{{ strix_ds41_set.model_dir }}"
 
 # The orchestrator sleeps this long after starting rank1, before starting rank0.
 # 0 is enough: rank0 retries its hello handshake until --connect-timeout, so it
