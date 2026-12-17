@@ -119,11 +119,11 @@ opencode_squad_roster:
       info: >-
         Reserve for work your own model has failed at or is likely to get subtly wrong: concurrency, cancellation and
         signal handling, multi-file debugging, compiler/runtime/build internals, long-running or large-scale work. Very
-        thorough and slow, it eats a lot of time (fix-ocaml-gc took it 20-35 min): never use it for puzzles, scripts or
+        thorough and slow, it eats a lot of time (fix-ocaml-gc took the earlier 1017 checkpoint 20-35 min): never use it for puzzles, scripts or
         file edits that you can check by running them, and never for anything quick. Track record (Harbor 2026-12-05/06,
-        with thinking on): it solved the hard tasks Qwen failed or was slow on, with no false success claims:
+        earlier 1017 checkpoint, thinking on; not yet re-run on the current 1214 S2 weights): it solved the hard tasks Qwen failed or was slow on, with no false success claims:
         fix-ocaml-gc 3 of 3, circuit-fibsqrt 1 of 1 (52 min), kv-store-grpc 3 of 3 (3-12 min). Where the time goes:
-        thinking. In a local review sweep (2026-12-01, 6 runs per effort) reasoning was 85-90% of everything it
+        thinking. In a local review sweep (2026-12-01, 1017, 6 runs per effort) reasoning was 85-90% of everything it
         generated, and medium (mean 37 min) was no faster than high (38 min): it thought about 30% less per turn but took
         more turns; both found the planted bug in 4 of 6. A lower effort does not save time, turning thinking off does.
         Variants: no-thinking is the model's chat mode, no reasoning tokens at all; still thorough in reading code and
@@ -133,7 +133,7 @@ opencode_squad_roster:
         design choices, concurrency logic. Never max (owner policy). Avoid low: its thinking cap (1536 tokens a turn) is
         below what DS41 usually reasons per turn, so turns get cut and the guard falls back to thinking off. Its grunt runs at no-thinking, its drill at medium.
         To give one grunt task medium, set the grunt's variant with squad_patch (applies to the next dispatch), and set
-        it back to no-thinking afterwards. Context: 524K window, 32K output; long-context recall is not measured, and a
+        it back to no-thinking afterwards. Context: 524K window, 32K output; recall checked with one needle at 422K tokens, and a
         big handoff mostly costs prefill time (see the m5 rule).
   drills:
     - model: "{{ opencode_default_model }}"
@@ -167,11 +167,12 @@ opencode_squad_provider_notes:
     plan: "local GPU, no per-token cost"
     info: >-
       Two Strix Halo boxes that together serve ONE copy of this model, separate from the desktop. 2 request slots: a
-      third m5 agent waits in a queue. Decode about 42 tok/s for one stream, about 51 tok/s total for two: a second m5
-      agent running at the same time slows both to about 25 tok/s each. Run one m5 agent at a time by default; run two
+      third m5 agent waits in a queue. Decode about 29 tok/s on prose and 56 tok/s on code for one stream, about 46 tok/s total for
+      two: a second m5 agent running at the same time slows both to about 23 tok/s each. Run one m5 agent at a time by default; run two
       together only for independent work where neither result is needed before the next step. Prefill about
-      800-1100 tok/s, so a fresh 100K-token handoff takes about 2 min before the first token; follow-up turns reuse
-      about 95% from cache, which is lost when the pair restarts. Always loaded, no swap delay.
+      1,000-1,400 tok/s, so a fresh 100K-token handoff takes about 1.5 min before the first token. Follow-up turns
+      reuse earlier context from a small cache: one long session fits, two long sessions at once can push each other
+      out. The cache is lost when the pair restarts. Always loaded, no swap delay.
 
 # Active opencode plugins (the billion-context plugin is retired; its
 # config block no longer needs the VRAM arithmetic).
@@ -199,8 +200,8 @@ vllm_endpoints:
     #  - headerTimeout (a known provider setting, NOT merged into the body):
     #    how long opencode waits for response headers. The default (300 s per
     #    the opencode v2.4.1 source, review 2026-11-25) is shorter than the
-    #    slowest DS41 pair load (~440 s, the first load after the model file
-    #    changes, while the whole file is re-hashed; ~55 s otherwise), during
+    #    slowest DS41 pair load (the first load after a model file changes,
+    #    while the whole file is re-hashed; about 3 min otherwise), during
     #    which llama-swap holds the request silently, so that request would
     #    time out and be retried. 15 min covers it plus queueing. Once headers
     #    arrive the engine's 10 s keepalives keep the stream alive.
@@ -220,7 +221,7 @@ vllm_endpoints:
       "deepseek-v4.1-flash-tp2":
         context: 524288
         output: 32768
-        name: "DeepSeek-V4.1-Flash TP2 (Q2 GGUF + c-u6 + K4/K5, expert-TP2, 2x Strix Halo, USB4 STREAM)"
+        name: "DeepSeek-V4.1-Flash 1214 TP2 (rot-lut S2, expert-TP2, 2x Strix Halo, USB4 STREAM)"
         capabilities:
           # explicit: every DS41 request carries tools (opencode's default for a
           # custom model; stated here so the config says what is in use).

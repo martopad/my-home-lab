@@ -76,9 +76,8 @@ strix_ds41_bin_serve: "/build/strix-engine-lab/build/strix-deepseek41-serve"
 # ROLLBACK: the previous pin 9aab39ac is still built in
 # /home/prod/strix-engine-lab-9aab39ac/build: set the rev and src dir back and
 # re-run the role. It serves the S2 set too (slower prefill: 256-row rot-lut
-# workspace, 2026-12-16 overnight run). Older builds: 24f3c7da in
-# /home/prod/strix-engine-lab-24f3c7da; db589bf6 in /home/prod/strix-engine-lab-next
-# (also needs strix_ds41_serve_route: "").
+# workspace, 2026-12-16 overnight run). The older builds (24f3c7da, db589bf6)
+# were deleted from the boxes 2026-12-17.
 # The build the launchers RUN. Deliberately not derived from
 # strix_ds41_engine_src_dir: a bump changes the rev/src dir first and re-runs the
 # role to render the build script, and the launchers must keep pointing at the
