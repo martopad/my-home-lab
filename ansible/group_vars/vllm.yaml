@@ -160,10 +160,11 @@ opencode_squad_provider_notes:
     plan: "local GPU, no per-token cost"
     info: >-
       One RTX 5090 in this desktop (llama.cpp), a separate machine from m5: desktop and m5 agents really run in
-      parallel. At most 2 requests run at once here and your own turns are one of them: one desktop agent runs beside
-      you, a second waits in a queue. A request that arrives while the other request is still reading a long prompt
-      waits for that whole read (a 170K-token prompt takes about 25 s). More parallel desktop agents than that evict
-      each other's cached context and re-read it. Prompt reading about 6,700 tok/s; decode about 220 tok/s on prose,
+      parallel. One request runs at a time here and your own turns are one of them: a desktop agent runs while you
+      wait for its result, and any other desktop request (a second desktop agent, a context compaction) waits in a
+      queue until the running turn has finished, reading and writing (a 170K-token prompt alone takes about 25 s to
+      read). Run desktop agents one at a time. Switching between sessions is cheap: earlier context is kept in RAM
+      and restored, not re-read. Prompt reading about 6,700 tok/s; decode about 220 tok/s on prose,
       330 on code.
   m5:
     plan: "local GPU, no per-token cost"
@@ -827,13 +828,20 @@ target_models:
   #    ~1.1 GB is what lets the window stay this large.
   #  - The draft's KV stays f16: q8_0 there saved ~300 MiB of KV but grew the
   #    draft's compute buffer from 764 to 1,131 MiB, a net loss.
-  #  - --kv-unified: with an explicit --parallel 2 llama.cpp otherwise splits
-  #    the window into two 98K slots; unified, one session can use all of it.
+  #  - --parallel 1 (user decision 2026-12-17; was 2): one request at a time.
+  #    Measured on Swift: 28,270 MiB idle and 28,536 MiB peak, 412 MiB under
+  #    the 2-slot figures above. Switching sessions costs no re-read: the
+  #    system-RAM prompt cache (--cache-ram, default 8 GB) saved a 105K-token
+  #    session while a 31K one ran, and the return re-processed 20 tokens
+  #    (0.4 s). The cost: an overlapping request (a historian call, a second
+  #    desktop agent) now waits for the whole running turn, decode included.
+  #    --kv-unified stays (the idle-slot RAM caching is documented with it);
+  #    with 2 slots it let one session use the whole window.
   # Measured on the stock launch (2026-12-12, scratch tests, not committed):
   # 170,015-token prompt prefilled in 25 s (6,847 tok/s), needle recalled; the
   # next turn re-processed 24 tokens (0.2 s). Decode with MTP depth 2: code
   # 275 tok/s (85% of drafts accepted), prose 203 tok/s (44%).
-  # Swift re-check (2026-12-17, same flags, scratch tests): process 28,682 MiB
+  # Swift re-check (2026-12-17, then with --parallel 2, scratch tests): 28,682 MiB
   # idle and 28,948 MiB peak across a 175,253-token prefill plus a concurrent
   # request, the same as stock (the files are the same size). Prefill 26.3 s
   # (6,659 tok/s), needle recalled; the next turn re-processed 17 tokens
@@ -878,7 +886,7 @@ target_models:
       - "--lazy-mode on"
       - "--fit off"
       - "--ctx-size 196608"
-      - "--parallel 2"
+      - "--parallel 1"
       - "--kv-unified"
       - "--cache-type-k q8_0"
       - "--cache-type-v q8_0"
