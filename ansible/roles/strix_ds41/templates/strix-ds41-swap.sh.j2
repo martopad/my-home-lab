@@ -16,8 +16,8 @@
 #   stop     : stop both ranks
 #   status   : show both
 #
-# Serve CLI: strix-deepseek41-serve MODEL.gguf --rank 0 --transport usb4auto
-# --profile exact (the production config). --default-thinking and
+# Serve CLI: strix-deepseek41-serve MODEL.gguf --rank 0 --transport {{ strix_ds41_transport }}
+# --profile {{ strix_ds41_profile }} (strix_ds41_profile). --default-thinking and
 # --default-max-tokens pin the request defaults ds41-guard assumes. rank0 runs
 # foreground with --rm --init so llama-swap's SIGTERM/cmdStop semantics stay
 # clean (same contract as mm31-swap.sh).
