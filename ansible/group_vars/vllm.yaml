@@ -82,9 +82,10 @@ system_base_packages:
   - app-containers/podman
   - app-containers/nvidia-container-toolkit
 
-# Default since 2026-12-12 (user decision): Qwen4 35B-A3B on llama.cpp. Was "desktop/qwen3.8-27b-swift-text", which
-# stays in the catalog as a fallback. The squad's desktop grunt/drill and the magic-context historian follow this value.
-opencode_default_model: "desktop/qwen4-35b-a3b"
+# Default since 2026-12-17 (user decision): Swift Qwen4 35B-A3B on llama.cpp, replacing the stock Qwen4 35B-A3B entry
+# (default 2026-12-12 to 2026-12-17). Before that "desktop/qwen3.8-27b-swift-text", which stays in the catalog as a
+# fallback. The squad's desktop grunt/drill and the magic-context historian follow this value.
+opencode_default_model: "desktop/qwen4-35b-a3b-swift"
 
 opencode_instructions:
   - "~/.config/opencode/tool-use-rules.md"
@@ -107,7 +108,8 @@ opencode_squad_roster:
       info: >-
         The default for quick edits and straightforward reasoning: single-file edits, configuration, simple servers and
         scripts, puzzles and constraint problems, quick checks, anything that a run of the code can verify. Same model as
-        you, fast; always runs at xhigh. It has no track record of its own yet: it replaced Qwen3.8 27B on 2026-12-12
+        you, fast; always runs at xhigh. It has no track record of its own yet: Swift Qwen4 35B-A3B (a fine-tune of Qwen4
+        35B-A3B that thinks less) replaced the stock Qwen4 on 2026-12-17, which had replaced Qwen3.8 27B on 2026-12-12,
         and its Harbor trials are still to come. The model it replaced could not tell when a task was beyond it and its
         own tests passed on wrong answers (a cancellation task: success claimed 3 of 3 times, wrong 3 of 3; 0 of 6 hard
         concurrency, polyglot-build and circuit tasks). Until this model has its own record, treat its "done, tests pass"
@@ -152,7 +154,7 @@ opencode_squad_roster:
 # Per provider: `plan` is the billing line shown to the lead (the local GPUs cost nothing per token); `info` is a routing
 # rule for every model of that provider (hardware, request slots, speed). A bare string would be read as the plan only.
 # Figures: request slots from the serving config (llama.cpp --parallel on the desktop default model, strix_ds41_slots),
-# speeds measured 2026-12-10/11 (m5) and 2026-12-12 (desktop, the qwen4-35b-a3b entry's calibration launch).
+# speeds measured 2026-12-10/11 (m5) and 2026-12-17 (desktop, the qwen4-35b-a3b-swift calibration re-check).
 opencode_squad_provider_notes:
   desktop:
     plan: "local GPU, no per-token cost"
@@ -161,8 +163,8 @@ opencode_squad_provider_notes:
       parallel. At most 2 requests run at once here and your own turns are one of them: one desktop agent runs beside
       you, a second waits in a queue. A request that arrives while the other request is still reading a long prompt
       waits for that whole read (a 170K-token prompt takes about 25 s). More parallel desktop agents than that evict
-      each other's cached context and re-read it. Prompt reading about 6,800 tok/s; decode about 200 tok/s on prose,
-      275 on code.
+      each other's cached context and re-read it. Prompt reading about 6,700 tok/s; decode about 220 tok/s on prose,
+      330 on code.
   m5:
     plan: "local GPU, no per-token cost"
     info: >-
@@ -324,7 +326,7 @@ llama_swap_routing:
     members:
       - "qwen3.8-27b-text"
       - "qwen3.8-27b-swift-text"
-      - "qwen4-35b-a3b"
+      - "qwen4-35b-a3b-swift"
 
 target_models:
   # limit_output: max tokens requested in a single model response. With
@@ -756,28 +758,41 @@ target_models:
     opencode_enabled: true
 
   # ---------------------------------------------------------------------------
-  # Qwen4 35B-A3B (unsloth/Qwen4-35B-A3B-GGUF UD-Q4_K_XL at revision
-  # 3260a77d6f04ad2a5b227b1915b6a1d148140fad), text+image, on llama.cpp. The
-  # opencode default since 2026-12-12 (user decision; opencode_default_model),
-  # replacing the two Qwen3.8 27B entries above, which stay as fallbacks. Qwen's
-  # chart has it well ahead on agentic/coding (DeepSWE 61.8 vs 42.2, Terminal
-  # Bench 4.1 21.2 vs 5.6), behind on GPQA (86.9 vs 89.2), against STOCK
-  # Qwen3.8-27B, not the fine-tunes served here. Artificial Analysis measured
-  # it as verbose (153K output tokens per index task at high, 205K at xhigh),
-  # so compare wall time and tokens per task, not only tok/s.
+  # Swift Qwen4 35B-A3B (ukisai/Swift-Qwen4-35B-A3B-GGUF Q4_K_XL at revision
+  # 660ec6cb76afef682697c24d03c331ee2d9c0d05), text+image, on llama.cpp. The
+  # opencode default since 2026-12-17 (user decision; opencode_default_model).
+  # It replaced the stock Qwen4 35B-A3B entry (unsloth/Qwen4-35B-A3B-GGUF
+  # UD-Q4_K_XL at 3260a77d6f04ad2a5b227b1915b6a1d148140fad, default from
+  # 2026-12-12), which had replaced the two Qwen3.8 27B entries above (still
+  # fallbacks). Rollback: point the paths back at that snapshot, which stays in
+  # the HF cache; the flags are the same.
+  #
+  # Swift is UkisAI's fine-tune of Qwen4-35B-A3B (the makers of the Swift 1.5
+  # 27B entry above), trained to think less: its card claims 48% fewer mean
+  # thinking tokens on Terminal-Bench 2.1 (70.1 -> ~77.1) and 25-40% fewer on
+  # DeepSWE (52.2 -> 53.4), LiveCodeBench (65.0 -> 72.2) and GPQA (about even),
+  # all at xhigh, BF16, vendor-measured. Stock Qwen4 was the verbose one
+  # (Artificial Analysis: 153K output tokens per index task at high, 205K at
+  # xhigh), so judge it by wall time and tokens per task, not only tok/s.
+  # The GGUFs use Unsloth's dynamic recipe and the same two-shard layout and
+  # sizes as the unsloth files. Not ukisai's GSQ-RCO repo: per its own card the
+  # routed and shared experts there are byte copies of the BASE model's quant.
   #
   # Why llama.cpp and not SGLang NVFP4: SGLang's own verified RTX 5090 recipe
   # (RadixArk/Qwen4-35B-A3B-NVFP4, lmsysorg/sglang:qwen4) caps the KV pool at
   # 16K tokens with MTP (radix cache off) or 32K without, far short of an
   # opencode session; and its multi-turn hybrid-cache fix (sglang#52724) is not
   # merged. vLLM's recipe has no 5090/NVFP4 variant (FP8 needs 48 GB).
+  # Re-checked 2026-12-17: sglang#52724 still open; the NVFP4 checkpoints keep
+  # the n-gram table in VRAM (nvidia/Qwen4-35B-A3B-NVFP4 is 46.9 GB); Swift has
+  # no NVFP4 build. llama.cpp is the engine that reads that table from disk.
   #
   # Model layout: 35B MoE (3B active) + a 20B n-gram embedding table (PLE,
   # "engram") + a 1-layer MTP head. Shard 1 (24.7 GB) is the model with the
-  # MTP head inside; shard 2 (11.5 GB) is the IQ4_NL n-gram table, which stays
-  # off the GPU: -ot keeps it on the CPU side and --lazy-mode on reads its rows
-  # from disk on demand (page cache), so it costs NVMe reads, not VRAM or a
-  # fixed 11.5 GB of RAM. Speculative decoding uses the in-GGUF MTP head
+  # MTP head inside (Qwen's 1207 MTP weights, not retrained by Swift); shard 2
+  # (11.5 GB) is the IQ4_NL n-gram table, which stays off the GPU: -ot keeps it
+  # on the CPU side and --lazy-mode on reads its rows from disk on demand (page
+  # cache), so it costs NVMe reads, not VRAM or a fixed 11.5 GB of RAM. Speculative decoding uses the in-GGUF MTP head
   # (draft-mtp, depth 2: Unsloth's measured best, accept ~0.68).
   #
   # Thinking controls (the GGUF's Qwen4 template): enable_thinking true|false,
@@ -787,16 +802,16 @@ target_models:
   # values (temp 0.7, top_p 0.8, presence_penalty 1.5).
   #
   # Download once (both shards: llama.cpp opens shard 2 from shard 1's name):
-  #   hf download unsloth/Qwen4-35B-A3B-GGUF \
-  #     UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf \
-  #     UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf mmproj-BF16.gguf \
-  #     --revision 3260a77d6f04ad2a5b227b1915b6a1d148140fad
+  #   hf download ukisai/Swift-Qwen4-35B-A3B-GGUF \
+  #     Q4_K_XL/Swift-Qwen4-35B-A3B-Q4_K_XL-00001-of-00002.gguf \
+  #     Q4_K_XL/Swift-Qwen4-35B-A3B-Q4_K_XL-00002-of-00002.gguf mmproj-BF16.gguf \
+  #     --revision 660ec6cb76afef682697c24d03c331ee2d9c0d05
   # Image: ghcr.io/ggml-org/llama.cpp:server-cuda13-v1.1.1 (qwen4 support is
   # ggml-org/llama.cpp#33626, in v1.1.1; the CUDA 13 build has native sm_120a
   # kernels).
   #
-  # Calibration (2026-12-12, this entry's exact flags, test port, desktop at
-  # ~1.8 GB). Budget: the model process stays under 0.90 of the card (29,346
+  # Calibration (2026-12-12 on the stock Qwen4 files; same flags re-checked on
+  # the Swift files 2026-12-17, below; test port, desktop at ~1.8-1.9 GB). Budget: the model process stays under 0.90 of the card (29,346
   # of 32,607 MiB) at PEAK, so the desktop keeps its ~2.2 GB plus spare, the
   # same pin as the vLLM entries' 0.90.
   #  - GPU buffers at 196,608 tokens: weights 23,291 MiB; KV (10 full-attention
@@ -812,24 +827,33 @@ target_models:
   #    draft's compute buffer from 764 to 1,131 MiB, a net loss.
   #  - --kv-unified: with an explicit --parallel 2 llama.cpp otherwise splits
   #    the window into two 98K slots; unified, one session can use all of it.
-  # Measured on that launch (scratch tests, not committed): 170,015-token
-  # prompt prefilled in 25 s (6,847 tok/s) with the needle recalled; the next
-  # turn re-processed only 24 tokens (0.2 s), so the hybrid prompt cache works
-  # across turns. Decode with MTP depth 2: code 275 tok/s (85% of drafts
-  # accepted), prose 203 tok/s (44%); thinking/no-thinking, low/xhigh, tool
-  # calls and image input all passed, effort "medium" is refused (template).
-  # Weakness: a short request arriving mid-prefill waited for the whole
-  # prefill (15 s), where SGLang's chunked prefill interleaves it (~6 s on the
-  # 27B entries): a historian call can stall behind a long main-session turn.
+  # Measured on the stock launch (2026-12-12, scratch tests, not committed):
+  # 170,015-token prompt prefilled in 25 s (6,847 tok/s), needle recalled; the
+  # next turn re-processed 24 tokens (0.2 s). Decode with MTP depth 2: code
+  # 275 tok/s (85% of drafts accepted), prose 203 tok/s (44%).
+  # Swift re-check (2026-12-17, same flags, scratch tests): process 28,682 MiB
+  # idle and 28,948 MiB peak across a 175,253-token prefill plus a concurrent
+  # request, the same as stock (the files are the same size). Prefill 26.3 s
+  # (6,659 tok/s), needle recalled; the next turn re-processed 17 tokens
+  # (0.1 s). Decode with MTP depth 2: code 329 tok/s (90-91% accepted), prose
+  # 222 tok/s (43-44%): the base model's MTP head still fits Swift's output.
+  # Thinking at xhigh/high/low and no-thinking, tool calls (thinking and not)
+  # and image input passed; effort "medium" is refused by the template, and
+  # reasoning_effort "off" without enable_thinking false raises a template
+  # conflict (the variants use enable_thinking false, so none sends "off").
+  # Weakness: a short request arriving mid-prefill waits for the whole
+  # prefill (22 s behind the 175K prompt), where SGLang's chunked prefill
+  # interleaves it (~6 s on the 27B entries): a historian call can stall
+  # behind a long main-session turn.
   # ---------------------------------------------------------------------------
-  - id: "qwen4-35b-a3b"
-    name: "Qwen4 35B-A3B UD-Q4_K_XL MTP (llama.cpp)"
-    opencode_name: "Qwen4 35B-A3B UD-Q4_K_XL MTP"
+  - id: "qwen4-35b-a3b-swift"
+    name: "Swift Qwen4 35B-A3B Q4_K_XL MTP (llama.cpp)"
+    opencode_name: "Swift Qwen4 35B-A3B Q4_K_XL MTP"
     max_model_len: 196608
     # 32K, not the 27B entries' 16K: at xhigh a single reply's thinking can run
     # past 16K, and a cut-off reasoning block returns an empty answer.
     limit_output: 32768
-    container_name: "llamacpp-qwen4-35b-a3b"
+    container_name: "llamacpp-qwen4-35b-a3b-swift"
     vllm: false
     # Own flag set: no --ipc=host (llama.cpp needs no large shm segment) and
     # no vLLM cache mounts; the HF cache is mounted read-only.
@@ -841,10 +865,10 @@ target_models:
     vllm_image: "ghcr.io/ggml-org/llama.cpp:server-cuda13-v1.1.1"
     # llama-server arguments (the image's entrypoint is llama-server).
     vllm_args:
-      - "-m /root/.cache/huggingface/hub/models--unsloth--Qwen4-35B-A3B-GGUF/snapshots/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf"
-      - "--mmproj /root/.cache/huggingface/hub/models--unsloth--Qwen4-35B-A3B-GGUF/snapshots/3260a77d6f04ad2a5b227b1915b6a1d148140fad/mmproj-BF16.gguf"
+      - "-m /root/.cache/huggingface/hub/models--ukisai--Swift-Qwen4-35B-A3B-GGUF/snapshots/660ec6cb76afef682697c24d03c331ee2d9c0d05/Q4_K_XL/Swift-Qwen4-35B-A3B-Q4_K_XL-00001-of-00002.gguf"
+      - "--mmproj /root/.cache/huggingface/hub/models--ukisai--Swift-Qwen4-35B-A3B-GGUF/snapshots/660ec6cb76afef682697c24d03c331ee2d9c0d05/mmproj-BF16.gguf"
       - "--no-mmproj-offload"
-      - "--alias qwen4-35b-a3b"
+      - "--alias qwen4-35b-a3b-swift"
       - "--host 0.0.0.0"
       - "--port 8000"
       - "--n-gpu-layers all"
@@ -866,11 +890,11 @@ target_models:
       - "--min-p 0.0"
       - "--metrics"
       - "--no-webui"
-    cmdStop: "podman stop --time 30 --ignore llamacpp-qwen4-35b-a3b"
+    cmdStop: "podman stop --time 30 --ignore llamacpp-qwen4-35b-a3b-swift"
     proxy: "http://127.0.0.1:${PORT}"
     checkEndpoint: "/health"
     ttl: 0
-    use_model_name: "qwen4-35b-a3b"
+    use_model_name: "qwen4-35b-a3b-swift"
     unload_timeout: 60
     llama_swap_capabilities:
       in:
