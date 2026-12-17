@@ -837,6 +837,11 @@ target_models:
   #    desktop agent) now waits for the whole running turn, decode included.
   #    --kv-unified stays (the idle-slot RAM caching is documented with it);
   #    with 2 slots it let one session use the whole window.
+  #  - No runtime growth: llama.cpp allocates all of this at load (plus ~260
+  #    MiB on first use) and holds it until unloaded; nothing caps it, so
+  #    the flags above ARE the cap. Production stress 2026-12-17 (157K-token
+  #    prompt + 16,384-token xhigh reply, image, session switches): process
+  #    flat at 28,536 MiB, card total 30,576 MiB (the desktop's ~2 GB).
   # Measured on the stock launch (2026-12-12, scratch tests, not committed):
   # 170,015-token prompt prefilled in 25 s (6,847 tok/s), needle recalled; the
   # next turn re-processed 24 tokens (0.2 s). Decode with MTP depth 2: code
