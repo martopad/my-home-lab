@@ -783,9 +783,11 @@ target_models:
   # 16K tokens with MTP (radix cache off) or 32K without, far short of an
   # opencode session; and its multi-turn hybrid-cache fix (sglang#52724) is not
   # merged. vLLM's recipe has no 5090/NVFP4 variant (FP8 needs 48 GB).
-  # Re-checked 2026-12-17: sglang#52724 still open; the NVFP4 checkpoints keep
-  # the n-gram table in VRAM (nvidia/Qwen4-35B-A3B-NVFP4 is 46.9 GB); Swift has
-  # no NVFP4 build. llama.cpp is the engine that reads that table from disk.
+  # Re-checked 2026-12-17: sglang#52724 still open. vLLM keeps the n-gram table
+  # in host RAM, but its 4-bit builds leave the dense layers at BF16: the Swift
+  # NVFP4A16 build (AdrienBrault/Swift-Qwen4-35B-A3B-NVFP4A16-4o6) needs 26.3 GB
+  # of VRAM before KV, against 23.3 GB of weights here, and its recipe is two
+  # RTX 5090s (TP2). UkisAI ships no NVFP4 build (its FP8 is 60 GB).
   #
   # Model layout: 35B MoE (3B active) + a 20B n-gram embedding table (PLE,
   # "engram") + a 1-layer MTP head. Shard 1 (24.7 GB) is the model with the
