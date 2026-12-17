@@ -237,17 +237,24 @@ vllm_endpoints:
           # with default_thinking=false (confirmed via /v1/capabilities; since
           # engine 9aab39ac pinned by strix_ds41_default_thinking), so a
           # request that sets neither enable_thinking nor reasoning_effort runs
-          # in chat mode (no reasoning_content). To turn reasoning ON the
-          # request MUST send enable_thinking:true (a bool); reasoning_effort
-          # then modulates the depth. The engine reads each key from
+          # in chat mode (no reasoning_content). The engine reads each key from
           # chat_template_kwargs first, then from the top level of the request
-          # (render_chat_prompt in src/serve/api.cpp); reasoning_effort counts
-          # only as a STRING tier (low/medium/high/xhigh/max, "minimal" = low,
-          # "none" = off) -- an integer effort is ignored. Each thinking tier
-          # below pairs enable_thinking:true with its effort tier. Verified
-          # live against the 512K pair, 2026-11-21: enable_thinking:true ->
-          # reasoning_content present; false/unset -> absent. Corrected
-          # 2026-11-24 from the engine source (tree 02b7e3e0).
+          # (src/serve/api.cpp). Engine aeed68ca (read from source 2026-12-17):
+          # reasoning_effort is a name or an integer 1..100 (anything else is a
+          # 400); any effort but "none" turns thinking on by itself unless
+          # enable_thinking is sent. The engine writes it into the prompt as
+          # "Reasoning Effort: N", the model's trained 1-100 dial: low 50,
+          # medium 62, high/xhigh 75, max 100 (include/strix/serve/
+          # reasoning_effort.hpp; DeepSeek's release mapping, plus medium).
+          # On top of that dial ds41-guard cuts thinking at a hard token cap
+          # per NAMED tier (ds41_guard_config.budget_by_effort, in the host's
+          # site config): it reads only names and counts thinking as on only
+          # with enable_thinking:true, so a numeric effort or an effort sent
+          # without enable_thinking would get the wrong cap or none. Keep
+          # sending enable_thinking:true with a named tier, as every thinking
+          # variant below does. Verified live against the 512K pair,
+          # 2026-11-21: enable_thinking:true -> reasoning_content present;
+          # false/unset -> absent.
           - id: "no-thinking"
             body:
               chat_template_kwargs:
