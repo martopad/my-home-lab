@@ -12,11 +12,19 @@ case "$1" in
     podman rm -f {{ strix_ds41_container_rank1 }} 2>/dev/null || true
     # append, so a reload never erases the previous run's evidence (e.g. POISON)
     echo "=== rank1 start $(date '+%F %T')" >> {{ strix_ds41_rank1_log }}
+{% if strix_ds41_transport in ['usb4-gpu', 'usb4gpu'] %}
+    # GPU-direct ({{ strix_ds41_transport }}): the engine reads each stream's configfs gpu_direct flag at the
+    # path the layout names. podman --net=host hides /sys/kernel behind a tmpfs, so configfs is mounted at
+    # /host-configfs and the container gets a copy of the layout with those paths rewritten.
+    sed 's#"/sys/kernel/config/#"/host-configfs/#g' /run/usb4stream-layout.json > {{ strix_ds41_gpu_layout }}
+{% endif %}
     nohup podman run --rm --init --net=host \
       --device /dev/tbstream0 --device /dev/tbstream1 --device /dev/tbstream2 --device /dev/tbstream3 \
       --device /dev/kfd --device /dev/dri/renderD128 \
-      -v /run/usb4stream-layout.json:/run/usb4stream-layout.json:ro \
-      --name {{ strix_ds41_container_rank1 }} \
+{% if strix_ds41_transport in ['usb4-gpu', 'usb4gpu'] %}      -v {{ strix_ds41_gpu_layout }}:/run/usb4stream-layout.json:ro \
+      -v /sys/kernel/config:/host-configfs:ro \
+{% else %}      -v /run/usb4stream-layout.json:/run/usb4stream-layout.json:ro \
+{% endif %}      --name {{ strix_ds41_container_rank1 }} \
       -v {{ strix_ds41_model_dir }}:/models:ro \
       -v {{ strix_ds41_engine_build_dir }}:/build/strix-engine-lab/build:ro \
       -v {{ strix_ds41_prepared_root }}:/prepared:ro \
@@ -32,7 +40,7 @@ case "$1" in
       --default-thinking {{ strix_ds41_default_thinking }} --default-max-tokens {{ strix_ds41_default_max_tokens }} \
       --prefix-cache-mb {{ strix_ds41_prefix_cache_mb }} \
       --prefix-reserve-mb {{ strix_ds41_prefix_reserve_mb }} \
-      --connect-timeout {{ strix_ds41_connect_timeout }} --peer-timeout {{ strix_ds41_peer_timeout }} \
+      --connect-timeout {{ strix_ds41_connect_timeout }} --peer-timeout {{ strix_ds41_peer_timeout }}{% for a in strix_ds41_extra_args %} {{ a }}{% endfor %} \
       >> {{ strix_ds41_rank1_log }} 2>&1 &
     echo "rank1 started"
     ;;

@@ -42,7 +42,13 @@ MAIN="{{ strix_ds41_main_model }}"
 # :ro at the in-container paths the serve expects. The model-file SHA-256 cache
 # is mounted rw (/hash-cache): the container is --rm, so without it every cold
 # load re-hashes the whole model file (see strix_ds41_hash_cache_dir).
-COMMON="--device /dev/tbstream0 --device /dev/tbstream1 --device /dev/tbstream2 --device /dev/tbstream3 --device /dev/kfd --device /dev/dri/renderD128 -v /run/usb4stream-layout.json:/run/usb4stream-layout.json:ro -v {{ strix_ds41_model_dir }}:/models:ro -v {{ strix_ds41_engine_build_dir }}:/build/strix-engine-lab/build:ro -v {{ strix_ds41_prepared_root }}:/prepared:ro -v {{ strix_ds41_hash_cache_dir }}:/hash-cache"
+{% if strix_ds41_transport in ['usb4-gpu', 'usb4gpu'] %}
+# GPU-direct ({{ strix_ds41_transport }}): the engine reads each stream's configfs gpu_direct flag at the
+# path the layout names. podman --net=host hides /sys/kernel behind a tmpfs, so configfs is mounted at
+# /host-configfs and the container gets a copy of the layout with those paths rewritten.
+sed 's#"/sys/kernel/config/#"/host-configfs/#g' /run/usb4stream-layout.json > {{ strix_ds41_gpu_layout }}
+{% endif %}
+COMMON="--device /dev/tbstream0 --device /dev/tbstream1 --device /dev/tbstream2 --device /dev/tbstream3 --device /dev/kfd --device /dev/dri/renderD128 -v {% if strix_ds41_transport in ['usb4-gpu', 'usb4gpu'] %}{{ strix_ds41_gpu_layout }}{% else %}/run/usb4stream-layout.json{% endif %}:/run/usb4stream-layout.json:ro{% if strix_ds41_transport in ['usb4-gpu', 'usb4gpu'] %} -v /sys/kernel/config:/host-configfs:ro{% endif %} -v {{ strix_ds41_model_dir }}:/models:ro -v {{ strix_ds41_engine_build_dir }}:/build/strix-engine-lab/build:ro -v {{ strix_ds41_prepared_root }}:/prepared:ro -v {{ strix_ds41_hash_cache_dir }}:/hash-cache"
 # The production identity of model set {{ strix_ds41_model_set }} (both ranks must
 # match): the dense overlay + the trellis attention when the set has packs
 # (strix_ds41_identity_env) + the prepared expert pack + the DSpark drafter
@@ -106,7 +112,7 @@ case "${1:-run}" in
       --default-thinking {{ strix_ds41_default_thinking }} --default-max-tokens {{ strix_ds41_default_max_tokens }} \
       --prefix-cache-mb {{ strix_ds41_prefix_cache_mb }} \
       --prefix-reserve-mb {{ strix_ds41_prefix_reserve_mb }} \
-      --connect-timeout {{ strix_ds41_connect_timeout }} --peer-timeout {{ strix_ds41_peer_timeout }} \
+      --connect-timeout {{ strix_ds41_connect_timeout }} --peer-timeout {{ strix_ds41_peer_timeout }}{% for a in strix_ds41_extra_args %} {{ a }}{% endfor %} \
       </dev/null
     ;;
   stop)

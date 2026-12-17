@@ -80,6 +80,21 @@
     - (strix_ds41_pair_role | default('none')) in ['rank0', 'rank1']
     - ansible_user | default('prod') != 'root'
 
+# The launchers bind-mount the set's prepared root :ro, and podman refuses a
+# missing host path. A set without prepared packs (1214-s2) still needs the
+# (empty) directory; for the other sets it already exists.
+- name: Ensure the model set's prepared-pack root exists
+  ansible.builtin.file:
+    path: "{{ strix_ds41_prepared_root }}"
+    state: directory
+    owner: prod
+    group: prod
+    mode: "0755"
+  when:
+    - (strix_ds41_managed | default(false)) | bool
+    - (strix_ds41_pair_role | default('none')) in ['rank0', 'rank1']
+    - ansible_user | default('prod') != 'root'
+
 # ---------------- ROOT LAYER ----------------
 
 - name: Deploy the /dev/tbstream udev perms rule

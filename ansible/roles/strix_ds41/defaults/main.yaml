@@ -20,10 +20,9 @@
 #     which carries the ROCm SDK) and the host dirs are bind-mounted read-
 #     only into the container — NOT baked into a container image and NOT
 #     transferred (user decision 2026-11-21; see the strix-mm31 base note).
-#   * weights = the Q2 GGUF (365.7G) + the DSpark drafter + the c-u6 dense
-#     overlay + the ours-K4/K5 trellis packs, ~389G/node; the expert-TP2
-#     layout genuinely needs BOTH 128 GB nodes (~71.3 GiB resident
-#     experts/rank).
+#   * weights = the 1214 rot-lut S2 set (slim base GGUF + rot-lut pack + its
+#     DSpark drafter), ~400G/node; the expert-TP2 layout genuinely needs BOTH
+#     128 GB nodes (94.4 GiB rot-lut banks/rank).
 #
 # Gate off = role is inert (both layers).
 strix_ds41_managed: false
@@ -50,17 +49,18 @@ strix_ds41_bin_serve: "/build/strix-engine-lab/build/strix-deepseek41-serve"
 # the same path the serve binary expects; the DS41 serve + tokenize live in
 # it).
 #
-# Engine pin: hyukudan/strix-halo-engine-lab 9aab39ac (upstream main 2026-12-16),
-# built in /home/prod/strix-engine-lab-9aab39ac on both boxes (trellis a34516bf,
-# unchanged; upstream's flags except hipBLASLt, RDMA and MiniMax, see BUILD NOTE;
-# built with the strix-ds41-build.sh this role deploys, see "Building the engine"
-# in docs/local-ai/ds41.md). For our native-route exact serve this bump brings
-# little that is on by default (bit-exact host-side trims); its new DS41 speed
-# levers (HIP graphs for batch decode and the drafter) are opt-in and wait for a
-# pair receipt. It also takes the DS41 request defaults from the 1214 model data
-# (thinking on, 16384 max tokens): the launchers pin the old values, see
-# strix_ds41_default_thinking. Its stop tokens are [1, 128805, 128803] + eos
-# (no flag for that).
+# Engine pin: hyukudan/strix-halo-engine-lab aeed68ca (upstream main 2026-12-17,
+# "mega-PR #10"), built in /home/prod/strix-engine-lab-aeed68ca on both boxes
+# (trellis a34516bf, unchanged; upstream's flags except hipBLASLt, RDMA and
+# MiniMax, see BUILD NOTE; built with the strix-ds41-build.sh this role deploys,
+# see "Building the engine" in docs/local-ai/ds41.md). For the S2 set it brings
+# the 2048-row rot-lut prefill workspace, a smaller DSpark drafter (borrows the
+# base embedding) and a faster boot. Its cohort route also brings a native
+# thinking budget (thinking-budget-v1), but that route crashes the pair on a
+# resumed prompt longer than one prefill piece (2026-12-17; a plain 2-turn chat
+# of ~4.2K tokens is enough): stay on native. Request defaults come from the
+# 1214 model data (thinking on, 16384 max tokens): the launchers pin the old
+# values, see strix_ds41_default_thinking. Stop tokens [1, 128805, 128803] + eos.
 # BUILD NOTE: configure with -DSTRIX_HIPBLASLT_LIBRARY=/nonexistent/hipblaslt-disabled.
 # From 24f3c7da the CMake auto-detects hipBLASLt and links it; the libhipblaslt.so
 # in the strix-mm31 image has no loadable gfx1151 device code, so such a binary
@@ -73,18 +73,19 @@ strix_ds41_bin_serve: "/build/strix-engine-lab/build/strix-deepseek41-serve"
 # (must be empty) and the serve --print-effective-config preflight before the first load.
 # Both ranks must run the same build (the pair hello checks it): flip this on both
 # boxes together.
-# ROLLBACK: the previous pin 24f3c7da is still built in
-# /home/prod/strix-engine-lab-24f3c7da/build: set the rev and src dir back and
-# re-run the role. It accepts every flag the launchers pass, including
-# --default-thinking and --default-max-tokens. (The pin before that, db589bf6 in
-# /home/prod/strix-engine-lab-next, also needs strix_ds41_serve_route: "".)
+# ROLLBACK: the previous pin 9aab39ac is still built in
+# /home/prod/strix-engine-lab-9aab39ac/build: set the rev and src dir back and
+# re-run the role. It serves the S2 set too (slower prefill: 256-row rot-lut
+# workspace, 2026-12-16 overnight run). Older builds: 24f3c7da in
+# /home/prod/strix-engine-lab-24f3c7da; db589bf6 in /home/prod/strix-engine-lab-next
+# (also needs strix_ds41_serve_route: "").
 # The build the launchers RUN. Deliberately not derived from
 # strix_ds41_engine_src_dir: a bump changes the rev/src dir first and re-runs the
 # role to render the build script, and the launchers must keep pointing at the
 # live build until both new builds pass (see "Building the engine"). Flip it to
 # "{{ strix_ds41_engine_src_dir }}/build" as the last step of a bump.
-# 9aab39ac since 2026-12-16 (built on both boxes, BUILD-RECEIPTs identical,
-# preflight matches the 24f3c7da build apart from two pack report lines).
+# aeed68ca since 2026-12-17 (built on both boxes, BUILD-RECEIPTs identical,
+# no hipblaslt or ibverbs linked).
 strix_ds41_engine_build_dir: "{{ strix_ds41_engine_src_dir }}/build"
 
 # Engine build (~/strix-ds41-build.sh, rendered from these; run by hand on both
@@ -93,14 +94,14 @@ strix_ds41_engine_build_dir: "{{ strix_ds41_engine_src_dir }}/build"
 # BUILD-RECEIPT matches, then flip strix_ds41_engine_build_dir and re-run the
 # role. Keep the previous src dir around as the rollback.
 strix_ds41_engine_repo: "https://github.com/hyukudan/strix-halo-engine-lab.git"
-strix_ds41_engine_rev: "9aab39acfe72ba18ce153cebc9dc63f4340d03f0"
-strix_ds41_engine_src_dir: "/home/prod/strix-engine-lab-9aab39ac"
+strix_ds41_engine_rev: "aeed68ca18aa906cbaa38cdaaacd51b7ad4a4d90"
+strix_ds41_engine_src_dir: "/home/prod/strix-engine-lab-aeed68ca"
 # Optional local clone whose git objects seed a first clone (saves the download).
-strix_ds41_build_seed_dir: "/home/prod/strix-engine-lab-24f3c7da"
+strix_ds41_build_seed_dir: "/home/prod/strix-engine-lab-9aab39ac"
 # Trellis: prebuilt libstrix_trellis.a, checked out at this exact commit.
 strix_ds41_trellis_src_dir: "/home/prod/strix-trellis-a345"
 strix_ds41_trellis_rev: "a34516bf91b9c66166bf6d3678d10fc68d6c122c"
-strix_ds41_build_logs_dir: "/home/prod/ds41-build-logs-9aab39ac"
+strix_ds41_build_logs_dir: "/home/prod/ds41-build-logs-aeed68ca"
 # ninja -j default; override per run with JOBS=N. HIP compiles are memory hungry.
 strix_ds41_build_jobs: 20
 # ROCm SDK inside the base image (the compiler and CMake prefix).
@@ -112,30 +113,35 @@ strix_ds41_build_sdk_dir: "/opt/python/lib/python3.14/site-packages/_rocm_sdk_de
 # overlay, the trellis packs ("" = none: the launchers then pass
 # STRIX_DS41_TRELLIS=0) and its own prepared-pack root. Switching sets = change
 # strix_ds41_model_set, re-run the role, reload the pair. Both ranks must agree.
-#   1017: production since 2026-11-21. Q2 GGUF from kyuz0 @ 20408f69 + hyukudan's
-#         c-u6 overlay + ours-K4/K5 trellis (mix-B). Unversioned packs: the
-#         engine admits them for the 1017 revision only.
-#   1214: DeepSeek 1214 rev 8108c1f4 (the engine's pinned 1214 revision). Main
-#         model antirez @ d87feb39 (same tensor layout as the 1017 Q2), drafter
-#         kyuz0 @ 7f02dc00, c-u6-1214.gguf built locally with requant.py (the
-#         recipe that reproduces the 1017 c-u6 bit for bit), vocab/ copied from
-#         the 1017 set (same tokenizer). No 1214 trellis packs exist yet.
-strix_ds41_model_set: "1017"
+#   1214-s2: default since 2026-12-17 (replaced 1017, production 2026-11-21 to
+#         2026-12-17, and the 1214 IQ2_XXS set; both removed from the boxes).
+#         hyukudan's rot-lut S2 set @ 90fdd727 for DeepSeek 1214: a slim base
+#         GGUF (routed banks elided, Q8_0 dense, native Engram) + one rot-lut
+#         pack (routed experts at 2.75/3.25 bpw, dense/head rot-lut6) + its own
+#         DSpark drafter. No dense overlay, no trellis, no prepared expert packs
+#         (the routed experts come from the pack). The pack's first gate is
+#         TURBO, so the pair runs --profile turbo (see strix_ds41_profile).
+#         A/B and smoke results: docs/local-ai/ds41.md.
+strix_ds41_model_set: "1214-s2"
 strix_ds41_model_sets:
-  "1017":
-    model_dir: "/home/prod/models/ds41"
-    main_model: "/models/DeepSeek-V4.1-Flash-1017-Q2.gguf"
-    overlay: "/models/c-u6.gguf"
-    trellis: "/models/ours-K4"
-    trellis_mix_head: "/models/ours-K5"
-    prepared_root: "/home/prod/.cache/strix/ds41-prepared"
-  "1214":
-    model_dir: "/home/prod/models/ds41-1214"
-    main_model: "/models/DeepSeek-V4.1-Flash-1214-IQ2_XXS-Q2_K-imatrix.gguf"
-    overlay: "/models/c-u6-1214.gguf"
+  "1214-s2":
+    model_dir: "/home/prod/models/ds41-1214-s2"
+    main_model: "/models/DeepSeek-V4.1-Flash-1214-slim-base.gguf"
+    overlay: ""
     trellis: ""
     trellis_mix_head: ""
-    prepared_root: "/home/prod/.cache/strix/ds41-prepared-1214"
+    prepared_root: "/home/prod/.cache/strix/ds41-prepared-1214-s2"
+    extra_env:
+      - "STRIX_HYBRID_ROT_LUT_PACK=/models/DeepSeek-V4.1-Flash-1214.s2-275-325.rotlut-pack"
+      # SHA-256 of the source checkpoint the pack was coded from (model card).
+      - "STRIX_HYBRID_ROT_LUT_CHECKPOINT=8ac07968d1224ad9b07c0f15f7c3eb0035d2d579ce51fc5c849bd5bafaf202ef"
+      - "STRIX_HYBRID_ROT_LUT_ROUTED=auto"
+      # Lets the pack load under --profile exact (the run then carries the
+      # pack's identity, not EXACT). No effect under turbo; kept for rollback.
+      - "STRIX_HYBRID_ROT_LUT_EXACT_OPT_IN=1"
+      # rot-lut prompt workspace: 2048 rows (~25 MB). The engine default is 256 rows unless the
+      # prompt pieces are 4096 rows, which made S2 prefill slow (2026-12-17 arm A).
+      - "STRIX_ROT_LUT_PREFILL_ROWS=2048"
 strix_ds41_set: "{{ strix_ds41_model_sets[strix_ds41_model_set] }}"
 strix_ds41_main_model: "{{ strix_ds41_set.main_model }}"
 
@@ -152,13 +158,15 @@ strix_ds41_trellis_dense_full: "1"
 strix_ds41_trellis_headout: "1"
 strix_ds41_cb4: "1"
 strix_ds41_identity_env: >-
-  {{ ['STRIX_DS41_OVERLAY=' ~ strix_ds41_overlay, 'STRIX_DS41_CB4=' ~ strix_ds41_cb4]
+  {{ (['STRIX_DS41_OVERLAY=' ~ strix_ds41_overlay, 'STRIX_DS41_CB4=' ~ strix_ds41_cb4]
+        if strix_ds41_overlay else [])
      + (['STRIX_DS41_TRELLIS=' ~ strix_ds41_trellis,
          'STRIX_DS41_TRELLIS_MIX=head=' ~ strix_ds41_trellis_mix_head,
          'STRIX_DS41_TRELLIS_SITES=' ~ strix_ds41_trellis_sites,
          'STRIX_DS41_TRELLIS_DENSE_FULL=' ~ strix_ds41_trellis_dense_full,
          'STRIX_DS41_TRELLIS_HEADOUT=' ~ strix_ds41_trellis_headout]
-        if strix_ds41_trellis else ['STRIX_DS41_TRELLIS=0']) }}
+        if strix_ds41_trellis else ['STRIX_DS41_TRELLIS=0'])
+     + (strix_ds41_set.extra_env | default([])) }}
 
 # Rank-local prepared expert pack (built once per node and model set by
 # ~/strix-ds41-prepare.sh; bind-mounted :ro at /prepared + pointed at via
@@ -183,8 +191,13 @@ strix_ds41_hash_cache_dir: "/home/prod/.cache/strix-engine/file-sha256"
 # two-node range; see the context-ceiling note). rank0 binds the llama-swap-
 # assigned ${PORT} via --http-port (the router proxies it); the rank1 worker
 # does not serve HTTP.
-strix_ds41_profile: "exact"
+# turbo: the S2 pack's routed experts are TURBO-tier anyway, and exact switches
+# off the fast prefill paths (2026-12-17: prefill ~600 tok/s exact vs ~1000-1400
+# turbo). Turbo also turns on the engine's think-loop-guard-v2.
+strix_ds41_profile: "turbo"
 strix_ds41_transport: "usb4auto"
+# Container copy of the USB4 layout for the GPU-direct transport (usb4-gpu), written by the launchers.
+strix_ds41_gpu_layout: "/home/prod/.cache/strix/usb4stream-layout-gpu.json"
 strix_ds41_context: 524288
 strix_ds41_slots: 2
 strix_ds41_prefill_path: "device"
@@ -199,6 +212,9 @@ strix_ds41_prefill_rows: "auto"
 # flag, which is what an engine without --serve-route needs (rollback). Both
 # ranks must agree.
 strix_ds41_serve_route: "native"
+
+# Extra serve arguments, appended on both ranks (experiments, e.g. --dspark-ranks 2).
+strix_ds41_extra_args: []
 # Request defaults (--default-thinking on|off, --default-max-tokens N): what a
 # request gets when it does not say whether to think or how many tokens to
 # generate. Engine 9aab39ac takes these from the 1214 model data for every DS41
@@ -229,7 +245,10 @@ strix_ds41_default_max_tokens: 1024
 # (only ~9 GiB with the pair loaded) and cached_tokens.
 # Two concurrent long sessions can evict each other; a larger cache or the
 # disk tier (--prefix-cache-dir) is the lever if that shows up in cached_tokens.
-strix_ds41_prefix_cache_mb: 1024
+# S2 (2026-12-17): 512 / 1024. The rot-lut banks leave only ~4-5 GiB
+# MemAvailable per box with the pair loaded, so the 1024 / 4096 of the IQ2 sets
+# no longer fit (a 4096 reserve would bypass every capture).
+strix_ds41_prefix_cache_mb: 512
 # Memory the engine keeps free before admitting a prefix capture. A capture is
 # admitted only if MemAvailable - reserve >= predicted, where predicted is the
 # host budget (1 GiB) plus the state (about 1.15-1.4 GB in practice). With the
@@ -237,16 +256,15 @@ strix_ds41_prefix_cache_mb: 1024
 # 8192 left ~1 GiB and bypassed EVERY capture (2026-11-24: cached_tokens 0 on
 # exact repeats at 19.5K-108K tokens). 4096 admits captures and still leaves
 # >= ~3.5 GiB free during one.
-strix_ds41_prefix_reserve_mb: 4096
+strix_ds41_prefix_reserve_mb: 1024
 # Peer handshake windows (raised from the engine 60s default: the 389G
 # expert-TP2 rank load is slower than mm31's ~47 s, so both ranks open the
 # USB4 streams within this window or the first to start POISONs).
 strix_ds41_connect_timeout: 300
 strix_ds41_peer_timeout: 300
 
-# Model: DeepSeek V4.1 Flash Q2 GGUF + the c-u6 overlay + the ours-K4/K5
-# trellis packs + the DSpark drafter, host-side weights dir (byte-verified
-# against the pinned SHA256SUMS at fetch). (The launchers pass no --model-id,
+# Model: the model set's host-side weights dir (byte-verified against the
+# set's SHA256SUMS at fetch). (The launchers pass no --model-id,
 # so the engine reports its built-in "deepseek-v4.1-flash"; the unused
 # strix_ds41_model_id variable was removed 2026-11-24.)
 strix_ds41_model_dir: "{{ strix_ds41_set.model_dir }}"
