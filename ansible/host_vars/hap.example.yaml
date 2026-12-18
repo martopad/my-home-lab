@@ -26,3 +26,16 @@ routeros_dhcp_leases:
 routeros_port_forwards:
   - { name: qbittorrent-tcp, proto: tcp, port: 36896, to: 192.0.2.185 }
   - { name: qbittorrent-udp, proto: udp, port: 36896, to: 192.0.2.185 }
+
+# Main Wi-Fi name (both radios). Its passphrase is set by hand on the router and not managed.
+routeros_wifi_ssid: example-ssid
+
+# IoT network: own subnet, DHCP and 2.4 GHz SSID; IoT -> LAN dropped, LAN -> IoT allowed (policy: role defaults).
+# No reservations: IoT devices are not in the inventory. The passphrase file (mode 600) stays outside the repos.
+routeros_iot_enabled: true
+routeros_iot_address: 198.18.0.1/24
+routeros_iot_network: 198.18.0.0/24
+routeros_iot_pool: 198.18.0.10-198.18.0.254
+routeros_iot_ssid: example-ssid
+routeros_iot_passphrase: "{{ lookup('ansible.builtin.file', '/home/USER/.config/hap/iot-wifi-psk') }}"
+routeros_iot_client_isolation: false
