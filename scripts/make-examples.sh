@@ -1,6 +1,7 @@
 #!/bin/bash
 # Generate the committed example files from a my-home-lab-site-config checkout (the private repo with the real inventory and
-# host_vars). Real addresses, key paths, UUIDs, MACs and home paths are replaced with placeholders.
+# host_vars). Real addresses, key paths, UUIDs, MACs, home paths and Wi-Fi names are replaced with placeholders.
+# The IoT subnet becomes 198.18.0.0/24 (reserved for benchmarks): the three documentation /24s are already in use.
 # usage: scripts/make-examples.sh [SITE_CONFIG_DIR] [OUT_DIR]     (defaults: ../my-home-lab-site-config, ansible)
 set -eu
 HERE=$(cd "$(dirname "$0")/.." && pwd)
@@ -11,6 +12,8 @@ scrub() {
     -e 's#138\.199\.17\.162#<public-ip>#g' \
     -e 's#192\.168\.240\.([0-9]+)#198.51.100.\1#g' \
     -e 's#192\.168\.(0|88)\.([0-9]+)#192.0.2.\2#g' \
+    -e 's#192\.168\.89\.([0-9]+)#198.18.0.\1#g' \
+    -e 's#^(routeros_(wifi|iot)_ssid:).*#\1 example-ssid#' \
     -e 's#10\.99\.0\.([0-9]+)#203.0.113.\1#g' \
     -e 's#/home/martin/\.ssh/keys/#~/.ssh/keys/#g' \
     -e 's#/home/martin#/home/USER#g' \
