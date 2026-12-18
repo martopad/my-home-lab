@@ -3,8 +3,7 @@
 all:
   vars:
     # LAN addresses the host firewall (role firewall, docs/firewall.md in my-home-lab) keys its rules on.
-    # The desktop is NetworkManager's lease on enp7s0 (dhcpcd was disabled there on 2026-12-11; it had given the NIC a
-    # second address, .183). Reserve it on the router (MAC aa:bb:cc:dd:ee:ff): until then it can still change.
+    # Every address here is a DHCP reservation on the router (routeros_dhcp_leases in host_vars/hap.yaml): change both together.
     lab_desktop_ips: [192.0.2.185]
     lab_nas_ip: 192.0.2.156
   children:
@@ -39,7 +38,7 @@ all:
           ansible_private_key_file: ~/.ssh/keys/prod-m5ai02
         # --- further model boxes (SSH from this host) -------------------
         # vllm-c:
-        #   ansible_host: 192.168.0.x
+        #   ansible_host: 192.168.88.x
         #   ansible_user: prod
         #   # host-specific keys: ansible/host_vars/vllm-c.yaml
         #   # (contract: ansible/host_vars/vllm-host-example.yaml)
@@ -52,3 +51,12 @@ all:
       hosts:
         un100d03:
           ansible_host: "{{ lab_nas_ip }}"
+    # MikroTik hAP ax3: the LAN's router and DHCP server (since 2026-12-18). Role routeros (ansible/router.yaml in
+    # my-home-lab, docs/router.md) talks to it over api-ssl FROM THIS MACHINE: the connection is local, and the modules
+    # run in the virtualenv that has librouteros. Keep it out of plays that target `all` (they exclude `routers`).
+    routers:
+      hosts:
+        hap:
+          ansible_host: 192.0.2.1
+          ansible_connection: local
+          ansible_python_interpreter: /home/USER/.local/share/venvs/routeros/bin/python

@@ -34,7 +34,8 @@ firewall_mode: enforce
 # qBittorrent (Session\Port in ~/.config/qBittorrent/qBittorrent.conf): peers connect IN on this port, over TCP and UDP
 # (uTP, DHT). Open to any source, because torrent peers are anyone. Without it enforce still lets downloads work (they
 # connect out) but nobody can connect to you, which means poor seeding. If you change the port in qBittorrent, change it here.
-# It only matters while qBittorrent runs: the router still has to forward the port (UPnP) for peers from the internet.
+# It only matters while qBittorrent runs. The router forwards the port from the internet (routeros_port_forwards in
+# host_vars/hap.yaml; UPnP is off on the router and in qBittorrent).
 firewall_rules:
   - { name: qbittorrent-tcp, proto: tcp, ports: [36896], from: ["0.0.0.0/0"], from6: ["::/0"] }
   - { name: qbittorrent-udp, proto: udp, ports: [36896], from: ["0.0.0.0/0"], from6: ["::/0"] }
