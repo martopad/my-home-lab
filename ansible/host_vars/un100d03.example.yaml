@@ -100,3 +100,7 @@ nfs_client_ips: "{{ lab_desktop_ips }}"
 # LLMNR off (resolver role, resolver.yaml --tags resolver; review H4). Hosts are reached by address.
 resolver_managed: true
 resolver_mdns: "no"   # mDNS (5353) is not used here either
+
+# sshd: keys only, PAM keyboard-interactive off (sshd_policy role, sshd.yaml --tags sshd; review H4). root's console
+# password is empty on purpose (site-data), so over the network only a key may count.
+sshd_policy_managed: true
