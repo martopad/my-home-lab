@@ -19,7 +19,7 @@
 #
 # Hosts that are already git report so and change nothing.
 - name: Gentoo ebuild repository over git
-  hosts: all
+  hosts: all:!routers
   roles:
     - role: portage_gentoo_git
       tags: [never, portage_git]

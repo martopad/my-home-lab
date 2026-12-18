@@ -20,7 +20,7 @@
 # provision_samba_server, included below for the hosts that have is_nfs / is_samba.
 
 - name: Firewall (servers, root connection, one at a time)
-  hosts: all:!desktop
+  hosts: all:!desktop:!routers
   gather_facts: false
   serial: 1
   any_errors_fatal: true

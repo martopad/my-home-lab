@@ -13,7 +13,7 @@
 # cache for a moment; nothing else is touched.
 
 - name: Resolver policy (servers, root connection)
-  hosts: all:!desktop
+  hosts: all:!desktop:!routers
   gather_facts: false
   tags: [resolver, never]
   roles:
