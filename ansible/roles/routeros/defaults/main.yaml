@@ -26,3 +26,39 @@ routeros_dhcp_leases: []
 routeros_port_forwards: []
 routeros_wan_list: WAN
 routeros_managed_prefix: "managed:"
+routeros_lan_list: LAN
+
+# Main Wi-Fi: the SSID of the radio (master) interfaces. Empty: not managed. Their passphrase is never managed.
+routeros_wifi_ssid: ""
+routeros_wifi_interfaces: [wifi1, wifi2]
+
+# IoT network: its own bridge, subnet, DHCP server and Wi-Fi (a virtual AP on one radio), kept off the LAN by the
+# firewall filter:
+#   IoT -> internet: yes       LAN -> IoT: yes (replies come back as established)
+#   IoT -> LAN: no             IoT -> router: DNS and DHCP only (defconf drops the rest: IoT is not in the LAN list)
+# The filter rules live in two chains the role owns completely (routeros_firewall_chains), entered by one jump each
+# that the role places just ahead of the defconf drops. Turning routeros_iot_enabled off afterwards removes nothing.
+routeros_iot_enabled: false
+routeros_iot_address: ""                 # the router on the IoT network, with prefix: 198.18.0.1/24
+routeros_iot_network: ""                 # 198.18.0.0/24
+routeros_iot_pool: ""                    # 198.18.0.10-198.18.0.254
+routeros_iot_name: iot                   # the address pool and the DHCP server
+routeros_iot_bridge: bridge-iot
+routeros_iot_list: IOT
+routeros_iot_wifi_interface: wifi-iot
+routeros_iot_wifi_master: wifi2          # the 2.4 GHz radio of a hAP ax3: most IoT radios are 2.4 GHz only
+routeros_iot_ssid: ""
+# WPA2-PSK only and no fast roaming (802.11r): older IoT chips fail to join WPA3 or FT networks.
+# The passphrase (8-63 characters; site data, read from a file outside the repos) is set when the role creates the
+# virtual AP. The API user cannot read it back (no `sensitive` policy), so to change it afterwards run the play with
+# -e routeros_iot_set_passphrase=true.
+routeros_iot_passphrase: ""
+routeros_iot_set_passphrase: false
+# false: IoT devices see each other on the IoT network (hubs, casting groups); true: each one sees only the router.
+routeros_iot_client_isolation: false
+
+# The firewall filter chains the role owns completely (every rule in them is the role's) and the defconf rules
+# their jumps are placed before.
+routeros_firewall_chains:
+  input: { target: managed-input, before: "defconf: drop all not coming from LAN" }
+  forward: { target: managed-forward, before: "defconf: drop all from WAN not DSTNATed" }

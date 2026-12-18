@@ -10,8 +10,39 @@ What the role manages (schema in `ansible/roles/routeros/defaults/main.yaml`, da
 |---|---|---|
 | Static DHCP leases | `routeros_dhcp_leases` | listed leases are added or updated; nothing else is touched |
 | Port forwards (dst-nat from the WAN list) | `routeros_port_forwards` | the role owns the NAT rules whose comment starts with `managed:`: unlisted ones are removed; other NAT rules (defconf masquerade, hand-made ones) are never touched |
+| Main Wi-Fi name | `routeros_wifi_ssid` | the SSID of the radio interfaces; their passphrase stays hand-made |
+| IoT network | `routeros_iot_*` | bridge, interface list, address, pool, DHCP server and virtual AP are added or updated, never removed; the filter chains `managed-input` and `managed-forward` belong to the role completely |
 
-Anything else on the router (Wi-Fi, firewall filter, services, users) is configured by hand.
+Anything else on the router (the defconf firewall, services, users, Wi-Fi passphrases) is configured by hand.
+
+## The IoT network
+
+IoT devices get their own Wi-Fi (a WPA2-PSK virtual AP on the 2.4 GHz radio), bridge, subnet and DHCP server. They
+are not in the inventory: no reservations. The firewall keeps them off the LAN:
+
+| From → to | |
+|---|---|
+| IoT → internet | allowed |
+| LAN → IoT | allowed (replies come back as established), so phones and computers can control the devices |
+| IoT → LAN | dropped |
+| IoT → the router | DNS and DHCP only (`managed-input`); defconf drops the rest, IoT is not in the `LAN` list |
+| IoT → IoT | allowed (same bridge) unless `routeros_iot_client_isolation` is true |
+
+The role's rules live in two chains it owns, `managed-input` and `managed-forward`. `api_modify` can only append
+rules, and the input jump has to come before the defconf "drop all not coming from LAN", so the role adds each jump
+once with `place-before` and afterwards only checks its position: a jump that has moved fails the run with the
+`move` command that fixes it. The dry run (`--check`) lists the jumps it would add.
+
+The Wi-Fi passphrase is read from a file outside the repos (`~/.config/hap/iot-wifi-psk`, mode 600). The `automation`
+user lacks the `sensitive` policy, so it can set the passphrase but not read it back: the role sets it only when it
+creates the virtual AP. After changing the file, push it with `-e routeros_iot_set_passphrase=true`.
+
+Discovery (mDNS, SSDP) does not cross from the IoT network to the LAN. Apps that work through the vendor's cloud are
+unaffected; for local discovery RouterOS can repeat mDNS (`/ip dns set mdns-repeat-ifaces=bridge,bridge-iot`, not
+managed by the role).
+
+Turning `routeros_iot_enabled` off later removes nothing: delete the objects whose comment starts with `managed:iot`
+and the two `managed:jump-` rules by hand.
 
 ## Run it
 

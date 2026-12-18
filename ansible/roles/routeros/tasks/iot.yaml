@@ -1,0 +1,211 @@
+---
+# The IoT network (routeros_iot_enabled): schema and policy in defaults/main.yaml. Imported inside main.yaml's block,
+# so the API connection settings apply. Order: network, DHCP, filter rules, jumps, and the Wi-Fi last, so the SSID
+# only appears once everything behind it is in place.
+
+- name: IoT settings are complete
+  ansible.builtin.assert:
+    that:
+      - routeros_iot_address is search('^[0-9.]+/[0-9]+$')
+      - routeros_iot_network is search('^[0-9.]+/[0-9]+$')
+      - routeros_iot_pool is search('^[0-9.]+-[0-9.]+$')
+      - routeros_iot_ssid | length > 0
+      - routeros_iot_passphrase | length >= 8
+      - routeros_iot_passphrase | length <= 63
+    quiet: true
+    fail_msg: >-
+      Set routeros_iot_address, routeros_iot_network, routeros_iot_pool, routeros_iot_ssid and
+      routeros_iot_passphrase (8-63 characters) in the router's host_vars; see defaults/main.yaml.
+  no_log: true
+
+- name: IoT bridge
+  community.routeros.api_modify:
+    path: interface bridge
+    data:
+      - name: "{{ routeros_iot_bridge }}"
+        comment: "{{ routeros_managed_prefix }}iot"
+    handle_absent_entries: ignore
+    handle_entries_content: ignore
+
+- name: IoT interface list
+  community.routeros.api_modify:
+    path: interface list
+    data:
+      - name: "{{ routeros_iot_list }}"
+        comment: "{{ routeros_managed_prefix }}iot"
+    handle_absent_entries: ignore
+    handle_entries_content: ignore
+
+- name: The IoT bridge is in the IoT list
+  community.routeros.api_modify:
+    path: interface list member
+    data:
+      - list: "{{ routeros_iot_list }}"
+        interface: "{{ routeros_iot_bridge }}"
+        comment: "{{ routeros_managed_prefix }}iot"
+    handle_absent_entries: ignore
+    handle_entries_content: ignore
+
+- name: The router's IoT address
+  community.routeros.api_modify:
+    path: ip address
+    data:
+      - address: "{{ routeros_iot_address }}"
+        interface: "{{ routeros_iot_bridge }}"
+        comment: "{{ routeros_managed_prefix }}iot"
+    handle_absent_entries: ignore
+    handle_entries_content: ignore
+
+- name: IoT address pool
+  community.routeros.api_modify:
+    path: ip pool
+    data:
+      - name: "{{ routeros_iot_name }}"
+        ranges: "{{ routeros_iot_pool }}"
+        comment: "{{ routeros_managed_prefix }}iot"
+    handle_absent_entries: ignore
+    handle_entries_content: ignore
+
+- name: IoT DHCP network (the router is gateway and DNS server)
+  community.routeros.api_modify:
+    path: ip dhcp-server network
+    data:
+      - address: "{{ routeros_iot_network }}"
+        gateway: "{{ routeros_iot_address.split('/')[0] }}"
+        dns-server: "{{ routeros_iot_address.split('/')[0] }}"
+        comment: "{{ routeros_managed_prefix }}iot"
+    handle_absent_entries: ignore
+    handle_entries_content: ignore
+
+- name: IoT DHCP server
+  community.routeros.api_modify:
+    path: ip dhcp-server
+    data:
+      - name: "{{ routeros_iot_name }}"
+        interface: "{{ routeros_iot_bridge }}"
+        address-pool: "{{ routeros_iot_name }}"
+        disabled: false
+        comment: "{{ routeros_managed_prefix }}iot"
+    handle_absent_entries: ignore
+    handle_entries_content: ignore
+
+# Every rule of the managed chains is listed here, in order; anything else found in them is removed.
+- name: Firewall filter rules of the managed chains
+  community.routeros.api_modify:
+    path: ip firewall filter
+    data:
+      - chain: "{{ routeros_firewall_chains.input.target }}"
+        action: accept
+        protocol: udp
+        dst-port: "53,67"
+        in-interface-list: "{{ routeros_iot_list }}"
+        comment: "{{ routeros_managed_prefix }}iot: DNS and DHCP to the router"
+      - chain: "{{ routeros_firewall_chains.input.target }}"
+        action: accept
+        protocol: tcp
+        dst-port: "53"
+        in-interface-list: "{{ routeros_iot_list }}"
+        comment: "{{ routeros_managed_prefix }}iot: DNS over TCP to the router"
+      - chain: "{{ routeros_firewall_chains.forward.target }}"
+        action: accept
+        in-interface-list: "{{ routeros_iot_list }}"
+        out-interface-list: "{{ routeros_wan_list }}"
+        comment: "{{ routeros_managed_prefix }}iot: to the internet"
+      - chain: "{{ routeros_firewall_chains.forward.target }}"
+        action: accept
+        in-interface-list: "{{ routeros_lan_list }}"
+        out-interface-list: "{{ routeros_iot_list }}"
+        comment: "{{ routeros_managed_prefix }}iot: the LAN may reach the IoT devices"
+      - chain: "{{ routeros_firewall_chains.forward.target }}"
+        action: drop
+        in-interface-list: "{{ routeros_iot_list }}"
+        comment: "{{ routeros_managed_prefix }}iot: nowhere else (the LAN)"
+    handle_absent_entries: remove
+    handle_entries_content: remove
+    ensure_order: true
+    restrict:
+      - field: chain
+        values: "{{ routeros_firewall_chains.values() | map(attribute='target') | list }}"
+
+# api_modify appends new rules at the end of the list, and the input chain must reach its managed chain before the
+# defconf drop. So the jumps are added once with place-before, then only checked: one that has moved fails the run.
+- name: Firewall filter, in order
+  community.routeros.api_info:
+    path: ip firewall filter
+  register: routeros_filter
+
+- name: Each jump sits ahead of its defconf drop
+  ansible.builtin.assert:
+    that:
+      - item.value.before in _comments
+      - _jump not in _comments or _comments.index(_jump) < _comments.index(item.value.before)
+    quiet: true
+    fail_msg: >-
+      The {{ item.key }} rule '{{ _jump }}' must come before '{{ item.value.before }}' (or that defconf rule is gone).
+      Move it on the router: /ip firewall filter move [find comment="{{ _jump }}"]
+      destination=[find comment="{{ item.value.before }}"]
+  loop: "{{ routeros_firewall_chains | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  vars:
+    _comments: "{{ routeros_filter.result | map(attribute='comment', default='') | list }}"
+    _jump: "{{ routeros_managed_prefix }}jump-{{ item.value.target }}"
+
+- name: Jumps into the managed chains (would be added)
+  ansible.builtin.debug:
+    msg: "add chain={{ item.key }} action=jump jump-target={{ item.value.target }} before '{{ item.value.before }}'"
+  changed_when: true
+  when: ansible_check_mode and _jump not in _comments
+  loop: "{{ routeros_firewall_chains | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  vars:
+    _comments: "{{ routeros_filter.result | map(attribute='comment', default='') | list }}"
+    _jump: "{{ routeros_managed_prefix }}jump-{{ item.value.target }}"
+
+- name: Jumps into the managed chains
+  community.routeros.api:
+    path: ip firewall filter
+    add: >-
+      chain={{ item.key }} action=jump jump-target={{ item.value.target }} comment={{ _jump }}
+      place-before={{ (routeros_filter.result | selectattr('comment', 'defined')
+                       | selectattr('comment', 'equalto', item.value.before) | first)['.id'] }}
+  when: not ansible_check_mode and _jump not in _comments
+  loop: "{{ routeros_firewall_chains | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  vars:
+    _comments: "{{ routeros_filter.result | map(attribute='comment', default='') | list }}"
+    _jump: "{{ routeros_managed_prefix }}jump-{{ item.value.target }}"
+
+- name: Wi-Fi interfaces
+  community.routeros.api_info:
+    path: interface wifi
+  register: routeros_wifi
+
+# The passphrase goes in only when the virtual AP is created or routeros_iot_set_passphrase is set (it cannot be read
+# back, so listing it always would report a change on every run); the task then hides its output.
+- name: IoT Wi-Fi (a virtual AP on {{ routeros_iot_wifi_master }})
+  community.routeros.api_modify:
+    path: interface wifi
+    data:
+      - "{{ _ap | combine({'security.passphrase': routeros_iot_passphrase} if _set_passphrase else {}) }}"
+    handle_absent_entries: ignore
+    handle_entries_content: ignore
+  no_log: "{{ _set_passphrase }}"
+  vars:
+    _set_passphrase: >-
+      {{ routeros_iot_set_passphrase | bool
+         or routeros_iot_wifi_interface not in (routeros_wifi.result | map(attribute='name') | list) }}
+    _ap:
+      name: "{{ routeros_iot_wifi_interface }}"
+      master-interface: "{{ routeros_iot_wifi_master }}"
+      configuration.mode: ap
+      configuration.ssid: "{{ routeros_iot_ssid }}"
+      security.authentication-types: wpa2-psk
+      security.ft: false
+      security.ft-over-ds: false
+      datapath.bridge: "{{ routeros_iot_bridge }}"
+      datapath.client-isolation: "{{ routeros_iot_client_isolation | bool }}"
+      disabled: false
+      comment: "{{ routeros_managed_prefix }}iot"

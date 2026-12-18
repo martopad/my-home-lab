@@ -71,3 +71,20 @@
                 'comment': routeros_managed_prefix ~ f.name}) -%}
           {%- endfor -%}
           {{ out }}
+
+    - name: IoT network
+      ansible.builtin.import_tasks: iot.yaml
+      when: routeros_iot_enabled | bool
+
+    # Renaming the SSID restarts the radios: every Wi-Fi client of the main network drops and must join the new name.
+    - name: Main Wi-Fi SSID
+      community.routeros.api_find_and_modify:
+        path: interface wifi
+        find:
+          name: "{{ item }}"
+        values:
+          configuration.ssid: "{{ routeros_wifi_ssid }}"
+        require_matches_min: 1
+        require_matches_max: 1
+      loop: "{{ routeros_wifi_interfaces }}"
+      when: routeros_wifi_ssid | length > 0

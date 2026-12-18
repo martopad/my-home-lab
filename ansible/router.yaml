@@ -1,5 +1,6 @@
 ---
-# The MikroTik router (role routeros): DHCP reservations and port forwards over api-ssl, run from this machine.
+# The MikroTik router (role routeros): DHCP reservations, port forwards, Wi-Fi names and the IoT network over api-ssl,
+# run from this machine.
 # Not part of site.yaml. Preview first, then apply:
 #
 #   ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml router.yaml --check --diff
