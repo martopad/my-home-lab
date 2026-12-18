@@ -1,0 +1,28 @@
+---
+# MikroTik RouterOS, configured over the binary API with TLS (api-ssl, port 8729) by community.routeros.api_modify.
+# The modules run on the CONTROLLER (ansible_connection: local) under a Python that has librouteros: see
+# docs/router.md for the virtualenv and the router-side user, group and certificate. Gate: routeros_managed.
+
+routeros_managed: false
+
+# Connection (site data). Keep the password out of the repos: the site-config reads it from a file outside them.
+routeros_api_hostname: "{{ ansible_host | default(inventory_hostname) }}"
+routeros_api_port: 8729
+routeros_api_username: ""
+routeros_api_password: ""
+# PEM file of the CA that signed the router's api-ssl certificate (its subject-alt-name must be routeros_api_hostname).
+routeros_api_ca_path: ""
+
+# Static DHCP leases, in RouterOS field names (the role upper-cases the MAC, as the router reports it):
+#   - { mac-address: "aa:bb:cc:dd:ee:ff", address: 192.0.2.10, comment: name }
+# Each one is added or updated; leases that are not listed (dynamic ones, hand-made ones) are left alone.
+routeros_dhcp_server: defconf
+routeros_dhcp_leases: []
+
+# Port forwards: dst-nat from the routeros_wan_list interface list to a LAN address.
+#   - { name: qbittorrent-tcp, proto: tcp, port: 36896, to: 192.0.2.185, to_port: 36896 }   (to_port optional)
+# The role owns every NAT rule whose comment starts with routeros_managed_prefix: listed ones are ensured, managed
+# ones that are no longer listed are REMOVED. Other NAT rules (defconf masquerade, hand-made ones) are never touched.
+routeros_port_forwards: []
+routeros_wan_list: WAN
+routeros_managed_prefix: "managed:"

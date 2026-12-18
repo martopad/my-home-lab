@@ -1,0 +1,15 @@
+---
+# The MikroTik router (role routeros): DHCP reservations and port forwards over api-ssl, run from this machine.
+# Not part of site.yaml. Preview first, then apply:
+#
+#   ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml router.yaml --check --diff
+#   ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml router.yaml
+#
+# The inventory group `routers` connects locally with the virtualenv's Python (librouteros); see docs/router.md.
+
+- name: RouterOS configuration
+  hosts: routers
+  gather_facts: false
+  roles:
+    - role: routeros
+      tags: [routeros]

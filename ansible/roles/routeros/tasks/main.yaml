@@ -1,0 +1,73 @@
+---
+# RouterOS configuration over api-ssl (gate: routeros_managed). Schema and ownership rules: defaults/main.yaml.
+
+- name: RouterOS over api-ssl
+  when: routeros_managed | bool
+  module_defaults:
+    group/community.routeros.api:
+      hostname: "{{ routeros_api_hostname }}"
+      port: "{{ routeros_api_port }}"
+      username: "{{ routeros_api_username }}"
+      password: "{{ routeros_api_password }}"
+      tls: true
+      ca_path: "{{ routeros_api_ca_path }}"
+      validate_certs: true
+      validate_cert_hostname: true
+  block:
+    - name: The connection is site data
+      ansible.builtin.assert:
+        that:
+          - routeros_api_username | length > 0
+          - routeros_api_password | length > 0
+          - routeros_api_ca_path | length > 0
+        quiet: true
+        fail_msg: >-
+          Set routeros_api_username, routeros_api_password and routeros_api_ca_path in the router's host_vars
+          (my-home-lab-site-config); see docs/router.md.
+      no_log: true
+
+    - name: The router answers (installed RouterOS version)
+      community.routeros.api_info:
+        path: system package update
+        include_read_only: true
+      register: routeros_update
+
+    - name: Router
+      ansible.builtin.debug:
+        msg: "RouterOS {{ routeros_update.result[0]['installed-version'] }}"
+
+    - name: Static DHCP leases
+      community.routeros.api_modify:
+        path: ip dhcp-server lease
+        data: "{{ routeros_leases }}"
+        handle_absent_entries: ignore
+        handle_entries_content: ignore
+      vars:
+        routeros_leases: >-
+          {%- set out = [] -%}
+          {%- for l in routeros_dhcp_leases -%}
+          {%- set _ = out.append(l | combine({'mac-address': l['mac-address'] | upper, 'server': routeros_dhcp_server})) -%}
+          {%- endfor -%}
+          {{ out }}
+
+    - name: Port forwards (managed NAT rules)
+      community.routeros.api_modify:
+        path: ip firewall nat
+        data: "{{ routeros_nat_rules }}"
+        handle_absent_entries: remove
+        # ordered rules (no key): a managed rule is described in full, fields not listed are cleared
+        handle_entries_content: remove
+        restrict:
+          - field: comment
+            regex: "^{{ routeros_managed_prefix | regex_escape }}"
+      vars:
+        routeros_nat_rules: >-
+          {%- set out = [] -%}
+          {%- for f in routeros_port_forwards -%}
+          {%- set _ = out.append({
+                'chain': 'dstnat', 'action': 'dst-nat', 'in-interface-list': routeros_wan_list,
+                'protocol': f.proto, 'dst-port': f.port | string,
+                'to-addresses': f.to, 'to-ports': (f.to_port | default(f.port)) | string,
+                'comment': routeros_managed_prefix ~ f.name}) -%}
+          {%- endfor -%}
+          {{ out }}
