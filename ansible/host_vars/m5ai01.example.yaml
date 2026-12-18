@@ -106,10 +106,10 @@ llama_swap_models:
   #    semantics stay clean. llama-swap proxies to ds41-guard (:5900, the ds41_guard role), which forwards
   #    to the engine on :5899 (outside llama-swap's ${PORT} range). container_name grows the service unit's
   #    ExecStopPost safety net.
-  #    ttl 0: the pair never unloads on idle (a cold load takes ~55 s, ~440 s for the first load after the model file
-  #    changes, and the ~389 GB/node of weights make the pool single-purpose); unloadTimeout 60 bounds a stop.
+  #    ttl 0: the pair never unloads on idle (a cold load takes about 3 min, longer for the first load after a model
+  #    file changes, and the ~400 GB/node of weights make the pool single-purpose); unloadTimeout 60 bounds a stop.
   - id: deepseek-v4.1-flash-tp2
-    name: "DeepSeek-V4.1-Flash TP2 (Q2 GGUF + c-u6 + K4/K5, expert-TP2, 2x Strix Halo, USB4 STREAM)"
+    name: "DeepSeek-V4.1-Flash 1214 TP2 (rot-lut S2, expert-TP2, 2x Strix Halo, USB4 STREAM)"
     vllm: false
     cmd_override: /home/prod/strix-ds41-swap.sh run 5899
     cmdStop: /home/prod/strix-ds41-swap.sh stop
@@ -175,6 +175,21 @@ ds41_guard_config:
   default_sampling:
     temperature: 1.0
     top_p: 1.0
+  # Thinking cap at high effort: 6144 (guard default, tuned on 1017) -> 8192, upstream's engine value for effort 75
+  # (thinking-budget-v1). Tested 2026-12-17 on 1214 S2 against 6144: GPQA-40 cuts 9 -> 3, mean tokens 2640 -> 2964,
+  # score 38 -> 36 (the two new misses thought past 8K and were still wrong: noise at temperature 1.0, one sample
+  # each); the long opencode session (wal-recovery-ordering) 95/97 FAIL in 40.8 min, 44 turns (6 cuts, 15
+  # thinking-off by streak) -> 97/97 PASS in 31.8 min, 29 turns (2 cuts, 6 streak). Max: 8192 (guard default, the
+  # same as high) -> 24576, upstream's value for effort 100; opencode's DS41 output limit (32768) leaves ~8K for the
+  # answer. Up to ~15 min of thinking per turn at ~25-29 tok/s. Deployed 2026-12-17, not yet tested. Low and medium
+  # follow upstream too (user decision 2026-12-17): low 1536 -> 3072 (effort 50), medium 4096 -> 8192 (effort 62).
+  # xhigh is the guard default 8192, the same as upstream (effort 75). The guard maps "minimal" to the low cap
+  # (upstream: 1536 for effort 25). budget_default (thinking on, no effort named) stays 6144.
+  budget_by_effort:
+    low: 3072
+    medium: 8192
+    high: 8192
+    max: 24576
 
 # Gentoo ebuild repository synced over git (portage_gentoo_git role; run explicitly:
 # site.yaml --tags portage_git, see ansible/portage_git.yaml). No-op once converted.
