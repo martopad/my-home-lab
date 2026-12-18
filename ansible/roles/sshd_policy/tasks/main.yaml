@@ -1,0 +1,80 @@
+---
+# sshd login policy (gate: sshd_policy_managed). Order: write the drop-in, check the whole configuration with
+# `sshd -t` (a bad file is removed again and the run fails, sshd untouched), remove the drop-ins it replaces, reload,
+# then prove that a NEW connection still logs in. A reload keeps open sessions, so the old connection would not tell.
+
+- name: sshd login policy
+  when: sshd_policy_managed | bool
+  block:
+    - name: Login policy drop-in
+      ansible.builtin.copy:
+        dest: "{{ sshd_policy_dropin }}"
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          # Managed by Ansible (role sshd_policy). Local edits are overwritten.
+          # sshd keeps the first value it reads; this 00- drop-in is read before the others in sshd_config.d.
+          # Keys only. Over the network a password, an empty password or a PAM prompt must never count.
+          PermitRootLogin {{ sshd_policy_permit_root_login }}
+          PasswordAuthentication no
+          PermitEmptyPasswords no
+          KbdInteractiveAuthentication no
+      register: sshd_policy_file
+
+    - name: The whole sshd configuration parses
+      ansible.builtin.command: /usr/sbin/sshd -t
+      changed_when: false
+      when: not ansible_check_mode or not sshd_policy_file.changed
+
+    - name: Drop-ins it replaces are gone
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: "{{ sshd_policy_replaces }}"
+      register: sshd_policy_removed
+
+    - name: Reload sshd
+      ansible.builtin.systemd_service:
+        name: sshd
+        state: reloaded
+      when: not ansible_check_mode and (sshd_policy_file.changed or sshd_policy_removed.changed)
+
+    - name: Effective settings
+      ansible.builtin.command: /usr/sbin/sshd -T
+      changed_when: false
+      check_mode: false
+      register: sshd_policy_effective
+
+    - name: The policy is in effect
+      ansible.builtin.assert:
+        that:
+          - ('kbdinteractiveauthentication no') in _effective
+          - ('passwordauthentication no') in _effective
+          - ('permitemptypasswords no') in _effective
+          - ('permitrootlogin ' ~ sshd_policy_permit_root_login) in _effective
+        quiet: true
+        fail_msg: "sshd -T disagrees with {{ sshd_policy_dropin }}: does an earlier drop-in set these keywords?"
+      vars:
+        _effective: "{{ sshd_policy_effective.stdout_lines | map('lower') | list }}"
+      # in --check only when nothing would change (otherwise sshd -T still shows the old state)
+      when: not ansible_check_mode or not (sshd_policy_file.changed or sshd_policy_removed.changed)
+
+    - name: Drop the existing connection
+      ansible.builtin.meta: reset_connection
+
+    - name: A new connection still logs in
+      ansible.builtin.ping:
+
+  rescue:
+    - name: Take a drop-in that sshd rejected out again
+      ansible.builtin.file:
+        path: "{{ sshd_policy_dropin }}"
+        state: absent
+      when: sshd_policy_file.changed | default(false) and not (sshd_policy_removed.changed | default(false))
+
+    - name: Stop here
+      ansible.builtin.fail:
+        msg: >-
+          The sshd policy did not apply on {{ inventory_hostname }}. If `sshd -t` failed, the new drop-in was removed
+          and sshd was not reloaded. Check from the console: sshd -t; ls {{ sshd_policy_dropin | dirname }}

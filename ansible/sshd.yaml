@@ -1,0 +1,20 @@
+---
+# OpenSSH server login policy (role sshd_policy): keys only, PAM keyboard-interactive off (review H4). Never part of a
+# routine run (tag `never`): a routine run connects as prod, which cannot write /etc. Servers only: the desktop runs
+# no sshd. Run it per host, with --tags sshd, as root:
+#
+#   ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml sshd.yaml --tags sshd \
+#     -l m5ai02 -e ansible_user=root -e ansible_private_key_file=$ROOT_KEY
+#   ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml sshd.yaml --tags sshd -l un100d03
+#
+# Gate: sshd_policy_managed in the host's host_vars. Add --check --diff to preview. sshd is reloaded, not restarted:
+# open sessions stay; the role then opens a fresh connection to prove the new policy still lets the key in.
+
+- name: sshd login policy (servers, root connection)
+  hosts: all:!desktop:!routers
+  gather_facts: false
+  serial: 1
+  any_errors_fatal: true
+  tags: [sshd, never]
+  roles:
+    - sshd_policy

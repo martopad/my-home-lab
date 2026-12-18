@@ -1,0 +1,17 @@
+---
+# OpenSSH server login policy (root-gated, gate: sshd_policy_managed). Gate off = role is inert.
+# Keys only: no password, no empty password, and no PAM keyboard-interactive prompt. `PasswordAuthentication no` alone
+# leaves that prompt open (review H4): with UsePAM yes, an account with a password (or an empty one, under PAM nullok)
+# could still log in through it. Run with the playbook sshd.yaml (--tags sshd, never part of a routine run).
+sshd_policy_managed: false
+
+# The drop-in the role owns. sshd keeps the FIRST value it reads for a keyword, and the stock sshd_config includes
+# sshd_config.d/*.conf in name order, so a 00- name wins over every later drop-in (the distribution's 9999999*).
+sshd_policy_dropin: /etc/ssh/sshd_config.d/00-lab-auth.conf
+
+# prohibit-password: root logs in with a key only (its console password may be empty on purpose).
+sshd_policy_permit_root_login: prohibit-password
+
+# Hand-made drop-ins this one replaces: removed once the new one is in place and `sshd -t` accepts the result.
+sshd_policy_replaces:
+  - /etc/ssh/sshd_config.d/00-root-key-only.conf
