@@ -1,0 +1,49 @@
+---
+# DNS names of the lab's hosts (routeros_dns_domain set): schema and ownership in defaults/main.yaml. Imported inside
+# main.yaml's block, so the API connection settings apply. The records come first, the search domain after them, so a
+# client that learns the domain finds the names already there.
+
+- name: DNS settings are complete
+  ansible.builtin.assert:
+    that:
+      - routeros_dns_domain is search('^[a-z0-9-]+(\.[a-z0-9-]+)*$')
+      - routeros_lan_network is search('^[0-9.]+/[0-9]+$')
+      - routeros_dns_records | map(attribute='name') | select('search', '^[a-z0-9-]+$') | list | length == routeros_dns_records | length
+      - routeros_dns_records | map(attribute='name') | unique | list | length == routeros_dns_records | length
+      - routeros_dns_records | map(attribute='address') | difference(routeros_dhcp_leases | map(attribute='address') | list) | length == 0
+    quiet: true
+    fail_msg: >-
+      Set routeros_dns_domain (lower case, for example lan) and routeros_lan_network (192.0.2.0/24); give every record of
+      routeros_dns_records a unique, bare `name` (no domain) and an `address` that is a static lease in
+      routeros_dhcp_leases.
+
+- name: Static DNS records (managed entries)
+  community.routeros.api_modify:
+    path: ip dns static
+    data: "{{ routeros_dns_entries }}"
+    handle_absent_entries: remove
+    # no key: a managed entry is described in full, fields not listed are cleared
+    handle_entries_content: remove
+    restrict:
+      - field: comment
+        regex: "^{{ routeros_managed_prefix | regex_escape }}"
+  vars:
+    routeros_dns_entries: >-
+      {%- set out = [] -%}
+      {%- for r in routeros_dns_records -%}
+      {%- set _ = out.append({
+            'name': r.name ~ '.' ~ routeros_dns_domain, 'type': 'A', 'address': r.address,
+            'ttl': routeros_dns_ttl, 'comment': routeros_managed_prefix ~ 'dns'}) -%}
+      {%- endfor -%}
+      {{ out }}
+
+# The search domain clients get with their lease. The network itself (gateway, DNS server) stays hand-made.
+- name: Search domain of the LAN's DHCP network
+  community.routeros.api_find_and_modify:
+    path: ip dhcp-server network
+    find:
+      address: "{{ routeros_lan_network }}"
+    values:
+      domain: "{{ routeros_dns_domain }}"
+    require_matches_min: 1
+    require_matches_max: 1

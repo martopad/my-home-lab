@@ -21,6 +21,18 @@ routeros_dhcp_leases:
   - { mac-address: "aa:bb:cc:dd:ee:ff", address: 192.0.2.246, comment: m5ai02 }
   - { mac-address: "aa:bb:cc:dd:ee:ff", address: 192.0.2.46, comment: phone }
 
+# DNS names: NAME.lan for the four lab hosts, answered by the router (replaces LLMNR/mDNS for them, review H4). The
+# addresses come from the inventory, so they cannot drift from it; the role requires each to be a lease above. The LAN's
+# DHCP network hands out `lan` as the search domain, so `ssh m5ai01` works too. Ansible, ssh, the firewall and the NFS
+# map keep using addresses on purpose.
+routeros_lan_network: 192.0.2.0/24
+routeros_dns_domain: lan
+routeros_dns_records:
+  - { name: desktop, address: "{{ lab_desktop_ips[0] }}" }
+  - { name: un100d03, address: "{{ lab_nas_ip }}" }
+  - { name: m5ai01, address: "{{ hostvars['m5ai01'].ansible_host }}" }
+  - { name: m5ai02, address: "{{ hostvars['m5ai02'].ansible_host }}" }
+
 # Port forwards from the internet. qBittorrent's listening port (Session\Port; the desktop's firewall opens the same
 # port in host_vars/desktop.yaml): peers connect in over TCP and UDP (uTP, DHT).
 routeros_port_forwards:

@@ -28,6 +28,19 @@ routeros_wan_list: WAN
 routeros_managed_prefix: "managed:"
 routeros_lan_list: LAN
 
+# Names for the lab's hosts. routeros_dns_domain empty: not managed. Otherwise every entry of routeros_dns_records becomes
+# an A record NAME.DOMAIN on the router's DNS server, and the LAN's DHCP network hands DOMAIN out as the search domain
+# (clients pick it up when they renew their lease), so `ssh m5ai01` also finds NAME.DOMAIN:
+#   - { name: m5ai01, address: 192.0.2.52 }
+# The address must be one of the static leases above (the name would follow a device that is not pinned to it). The
+# role owns every static DNS entry whose comment starts with routeros_managed_prefix: listed ones are ensured, managed
+# ones that are no longer listed are REMOVED. Other entries (the defconf router.lan) are never touched. The IoT network
+# gets no search domain, but the router still answers its queries for these names (there are no DNS views).
+routeros_dns_domain: ""
+routeros_dns_records: []
+routeros_dns_ttl: 10m
+routeros_lan_network: ""                 # the LAN's DHCP network, with prefix: 192.0.2.0/24
+
 # Main Wi-Fi: the SSID of the radio (master) interfaces. Empty: not managed. Their passphrase is never managed.
 routeros_wifi_ssid: ""
 routeros_wifi_interfaces: [wifi1, wifi2]

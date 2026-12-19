@@ -10,10 +10,28 @@ What the role manages (schema in `ansible/roles/routeros/defaults/main.yaml`, da
 |---|---|---|
 | Static DHCP leases | `routeros_dhcp_leases` | listed leases are added or updated; nothing else is touched |
 | Port forwards (dst-nat from the WAN list) | `routeros_port_forwards` | the role owns the NAT rules whose comment starts with `managed:`: unlisted ones are removed; other NAT rules (defconf masquerade, hand-made ones) are never touched |
+| DNS names of the lab's hosts | `routeros_dns_domain`, `routeros_dns_records`, `routeros_lan_network` | the role owns the static DNS entries whose comment starts with `managed:`: unlisted ones are removed; the defconf `router.lan` is never touched. It also sets the search domain on the LAN's DHCP network |
 | Main Wi-Fi name | `routeros_wifi_ssid` | the SSID of the radio interfaces; their passphrase stays hand-made |
 | IoT network | `routeros_iot_*` | bridge, interface list, address, pool, DHCP server and virtual AP are added or updated, never removed; the filter chains `managed-input` and `managed-forward` belong to the role completely |
 
 Anything else on the router (the defconf firewall, services, users, Wi-Fi passphrases) is configured by hand.
+
+## Names for the lab's hosts
+
+The router's DNS server answers `NAME.lan` for each entry of `routeros_dns_records` (A records, TTL 10 minutes), and
+the LAN's DHCP network hands out `lan` as the search domain, so `ssh m5ai01` finds `m5ai01.lan`. Clients pick the
+domain up when they renew their lease (30 minutes at most). This replaces LLMNR and mDNS for these hosts (review H4):
+only whoever administers the router can set the answer.
+
+- Each record's address must be a static lease in `routeros_dhcp_leases`; the role refuses to run otherwise. In the
+  site-config the addresses come from the inventory variables, so there is one place to change them.
+- The role only manages the names. Ansible, `~/.ssh/config`, the firewall rules and the NFS map keep using addresses,
+  on purpose: a firewall rule or a mount must not depend on a lookup.
+- A node's own `/etc/hosts` self-entry (`127.0.0.1 m5ai01 localhost`) stays: it is the node's identity, not discovery.
+- The IoT network gets no search domain, but it may query the router's DNS (the `managed-input` rule), so its devices
+  can look the names up. RouterOS has no per-source DNS views.
+- With Mullvad connected, its tunnel DNS does not know `.lan`; use the addresses then.
+- Check: `resolvectl query m5ai01.lan`, and `resolvectl domain` shows `lan` on the LAN link after a renewal.
 
 ## The IoT network
 

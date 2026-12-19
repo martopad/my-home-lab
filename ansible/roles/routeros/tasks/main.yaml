@@ -72,6 +72,10 @@
           {%- endfor -%}
           {{ out }}
 
+    - name: DNS names of the lab's hosts
+      ansible.builtin.import_tasks: dns.yaml
+      when: routeros_dns_domain | length > 0
+
     - name: IoT network
       ansible.builtin.import_tasks: iot.yaml
       when: routeros_iot_enabled | bool
