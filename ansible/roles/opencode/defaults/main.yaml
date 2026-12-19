@@ -6,13 +6,13 @@ opencode_version: "2.4.5"
 opencode_npm_package: "@opencode/cli"
 opencode_install_prefix: "{{ ansible_user_dir }}/.local"
 
-# opencode-quirk-guard (github.com/martopad/opencode-quirk-guard): harness-side workarounds for Qwen3.8
+# opencode-quirk-guard (github.com/martopad/opencode-quirk-guard): harness-side workarounds for Qwen3.8 and Qwen4
 #  (control-tag escaping, think-tag leak repair, empty-answer recovery, tool-call delta fixes, repeat blocks).
 # Installed as one file in the global plugin directory, which opencode-pod mounts into its sandboxes too.
 # Gated per host (host_vars: true only on the box that runs the opencode client).
 opencode_quirk_guard_managed: false
 opencode_quirk_guard_repo: "https://github.com/martopad/opencode-quirk-guard.git"
-opencode_quirk_guard_version: "v0.2.2"
+opencode_quirk_guard_version: "v0.2.3"
 # merged over the plugin's DEFAULTS; {} = the plugin's defaults; {"enabled": false} switches it off
 opencode_quirk_guard_config: {}
 
