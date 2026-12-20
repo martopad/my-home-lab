@@ -32,6 +32,26 @@
 
 # ---------------- PROD LAYER ----------------
 
+- name: Image input needs an explicit prefill row count (the engine refuses auto beside --vision)
+  ansible.builtin.assert:
+    that: strix_ds41_prefill_rows | string != 'auto'
+    fail_msg: "strix_ds41_vision_file is set but strix_ds41_prefill_rows is auto; set a number (4096) on both ranks"
+  when:
+    - (strix_ds41_managed | default(false)) | bool
+    - strix_ds41_vision_file | length > 0
+
+- name: Stage the engine patch the build script applies
+  ansible.builtin.copy:
+    src: "{{ strix_ds41_engine_patch }}"
+    dest: /home/prod/strix-ds41-engine.patch
+    owner: prod
+    group: prod
+    mode: "0644"
+  when:
+    - (strix_ds41_managed | default(false)) | bool
+    - strix_ds41_engine_patch | length > 0
+    - ansible_user | default('prod') != 'root'
+
 - name: Render the rank0 orchestrator launcher
   ansible.builtin.template:
     src: strix-ds41-swap.sh.j2

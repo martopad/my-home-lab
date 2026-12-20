@@ -201,6 +201,22 @@ strix_ds41_context: 524288
 strix_ds41_slots: 2
 strix_ds41_prefill_path: "device"
 strix_ds41_prefill_rows: "auto"
+# Image input (rank 0 only: the launcher adds --vision FILE, rank 1 holds nothing of it). FILE is the
+# checkpoint's vision tower GGUF as seen inside the container (the set's model_dir mounted at /models);
+# "" = no image input. Needs:
+#  - strix_ds41_prefill_rows an explicit number on BOTH ranks: the engine refuses an explicit "auto" beside
+#    --vision (its peak footprint is outside the auto sizing). 4096 measured 2026-12-20 on the 1214-s2 set:
+#    scratch 2.85 GiB + tower 1.67 GiB on rank 0 = about what 8192 + no tower used, prefill speed unchanged;
+#    512 (the engine's own vision default) was 2.5x slower on a 21k prompt.
+#  - the tower for the SAME checkpoint as the main model (antirez/deepseek-v4.1-flash-gguf
+#    DeepSeek-V4.1-Flash-1214-Vision.gguf, sha256 3e31d657...), copied into model_dir by hand.
+#  - the engine patch below on aeed68ca (both ranks run the same build): the slim base GGUF has no
+#    general.source.revision, and the DS41 chat renderer splits the image placeholder like any user-typed
+#    special-token spelling.
+strix_ds41_vision_file: ""
+# Optional patch (role files/) the build script applies to the engine tree after the checkout
+# (idempotent). "" = build the pinned revision as is.
+strix_ds41_engine_patch: ""
 # Serve route (--serve-route auto|native|cohort, engine 24f3c7da and later). With
 # the flag absent the engine resolves a launch like ours (no vision, no rows
 # prefill, no session options) to the new cohort route and sets

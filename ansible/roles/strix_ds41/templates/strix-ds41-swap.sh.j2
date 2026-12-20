@@ -112,7 +112,7 @@ case "${1:-run}" in
       --default-thinking {{ strix_ds41_default_thinking }} --default-max-tokens {{ strix_ds41_default_max_tokens }} \
       --prefix-cache-mb {{ strix_ds41_prefix_cache_mb }} \
       --prefix-reserve-mb {{ strix_ds41_prefix_reserve_mb }} \
-      --connect-timeout {{ strix_ds41_connect_timeout }} --peer-timeout {{ strix_ds41_peer_timeout }}{% for a in strix_ds41_extra_args %} {{ a }}{% endfor %} \
+      --connect-timeout {{ strix_ds41_connect_timeout }} --peer-timeout {{ strix_ds41_peer_timeout }}{% if strix_ds41_vision_file %} --vision {{ strix_ds41_vision_file }}{% endif %}{% for a in strix_ds41_extra_args %} {{ a }}{% endfor %} \
       </dev/null
     ;;
   stop)

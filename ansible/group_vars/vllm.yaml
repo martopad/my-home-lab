@@ -232,6 +232,10 @@ vllm_endpoints:
           # {supported: ...} shape belongs to the built-in model catalog and makes
           # opencode skip the whole provider as malformed (seen 2026-11-24).
           tools: true
+          # Image input: the pair serves it when the launcher passes --vision (strix_ds41_vision_file, rank 0).
+          # Drop these two lines together with that variable.
+          input: [text, image]
+          output: [text]
           reasoning:
             supported: true
             toggle: true
