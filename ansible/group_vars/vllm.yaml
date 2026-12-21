@@ -95,9 +95,10 @@ opencode_instructions:
 # model and role. A worker on the lead's provider must be the lead's own model (a different one would unload the lead). `info`
 # is the routing rule the lead treats as binding; the plugin prefixes "Owner rule:" itself and the role adds the agent names.
 # Model-wide facts (variants, context) sit on the grunt entry: the filter joins a model's grunt and drill `info` into one
-# rule. Track records: Harbor trials, local-ai-setup-tests/lab/OPENCODE-FLEET-TRIAL-PLAN.md (2026-12-05/06).
+# rule. Squad-wide rules (model_data.json has no global field; the sarge sees every grunt's description) sit on the
+# desktop grunt: the two-grunts-in-parallel option (user, 2026-12-21). Track records: Harbor trials, local-ai-setup-tests/lab/OPENCODE-FLEET-TRIAL-PLAN.md (2026-12-05/06).
 # Variants (user, 2026-12-11): the lead's own model always xhigh (the time cost is small); DS41 default medium (it is
-# thorough and slow), no-thinking the alternative: grunt no-thinking, drill medium. The engine renders DS41's effort as
+# thorough and slow), no-thinking the alternative: grunt no-thinking, drill medium. 2026-12-21 (user): grunt high. The engine renders DS41's effort as
 # "Reasoning Effort: N" in the system prompt (low 50, medium 62, high 75, xhigh/max 100; src/serve/deepseek_chat.cpp);
 # no-thinking is the chat mode (reply starts after </think>). ds41-guard caps thinking per turn at low 1536, medium 4096,
 # high 6144 tokens. Medium-vs-high sweep: local-ai-setup-tests/results/ds41-effort-20261201 (REPORT.md, oc-dbs).
@@ -116,8 +117,17 @@ opencode_squad_roster:
         on those task types the same way: give them to the strong grunt, or check the result with a drill or a test you
         wrote. If its result fails a check, THEN escalate to the strong grunt. Context: 196K window, recall checked at
         170K; a reply is capped at 32K output tokens.
+        Option, two grunts on one task: when a task has more than one reasonable answer (a design choice, a root cause,
+        an implementation approach) and a second independent attempt is worth the time, you may dispatch two grunts in
+        parallel (both calls in one message) with the same brief, then compare: agreement is stronger evidence than one
+        agent's claim, and a disagreement shows you where to look. The pair that gives the most diversity is this grunt
+        and the m5 grunt: different models on separate machines that really run at the same time (the m5 one sets the
+        pace). The m5 grunt twice also works (it has 2 request slots), at about half speed each. Never this grunt twice:
+        the second waits for the first. If both may edit files, give each its own working copy (a git worktree or a
+        scratch directory) and name it in the brief, or they overwrite each other's work; then take the better result,
+        combine them yourself, or have a drill compare them. Not for routine work that one run can check.
     - model: "m5/deepseek-v4.1-flash-tp2"
-      variant: "no-thinking"
+      variant: "high"
       info: >-
         Reserve for work your own model has failed at or is likely to get subtly wrong: concurrency, cancellation and
         signal handling, multi-file debugging, compiler/runtime/build internals, long-running or large-scale work. Very
@@ -128,14 +138,14 @@ opencode_squad_roster:
         thinking. In a local review sweep (2026-12-01, 1017, 6 runs per effort) reasoning was 85-90% of everything it
         generated, and medium (mean 37 min) was no faster than high (38 min): it thought about 30% less per turn but took
         more turns; both found the planted bug in 4 of 6. A lower effort does not save time, turning thinking off does.
-        Variants: no-thinking is the model's chat mode, no reasoning tokens at all; still thorough in reading code and
-        running tools, but it reasons less per step (published Intelligence Index: 19 without reasoning, 29 at high), so
-        give it a clear goal and check its end state. Use it for executing a plan, multi-file changes, long runs,
-        collecting evidence. medium is the default when the task needs DS41's own reasoning: root-causing a subtle bug,
-        design choices, concurrency logic. Never max (owner policy). Avoid low: its thinking cap (1536 tokens a turn) is
-        below what DS41 usually reasons per turn, so turns get cut and the guard falls back to thinking off. Its grunt runs at no-thinking, its drill at medium.
-        To give one grunt task medium, set the grunt's variant with squad_patch (applies to the next dispatch), and set
-        it back to no-thinking afterwards. Context: 524K window, 32K output; recall checked with one needle at 422K tokens, and a
+        Variants: high is the grunt's setting, for work that needs DS41's own reasoning: root-causing a subtle bug,
+        design choices, concurrency logic. no-thinking is the model's chat mode, no reasoning tokens at all; still
+        thorough in reading code and running tools, but it reasons less per step (published Intelligence Index: 19
+        without reasoning, 29 at high), so give it a clear goal and check its end state; it suits executing a plan,
+        multi-file changes, long runs, collecting evidence. Never max (owner policy). Avoid low: its thinking cap (1536
+        tokens a turn) is below what DS41 usually reasons per turn, so turns get cut and the guard falls back to thinking
+        off. Its grunt runs at high, its drill at medium. To give one grunt task no-thinking, set the grunt's variant
+        with squad_patch (applies to the next dispatch), and set it back to high afterwards. Context: 524K window, 32K output; recall checked with one needle at 422K tokens, and a
         big handoff mostly costs prefill time (see the m5 rule).
   drills:
     - model: "{{ opencode_default_model }}"
