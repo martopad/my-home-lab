@@ -186,8 +186,8 @@ strix_ds41_prepared_root: "{{ strix_ds41_set.prepared_root }}"
 # and be writable by prod. Set the engine's STRIX_HASH_CACHE=0 to disable.
 strix_ds41_hash_cache_dir: "/home/prod/.cache/strix-engine/file-sha256"
 
-# Serve config (the verified 512K two-node recipe — the top of the qualified
-# two-node range; see the context-ceiling note). rank0 binds the llama-swap-
+# Serve config (the verified two-node recipe; the qualified two-node ceiling is 512K, see the context-ceiling
+# note). rank0 binds the llama-swap-
 # assigned ${PORT} via --http-port (the router proxies it); the rank1 worker
 # does not serve HTTP.
 # turbo: the S2 pack's routed experts are TURBO-tier anyway, and exact switches
@@ -197,7 +197,12 @@ strix_ds41_profile: "turbo"
 strix_ds41_transport: "usb4auto"
 # Container copy of the USB4 layout for the GPU-direct transport (usb4-gpu), written by the launchers.
 strix_ds41_gpu_layout: "/home/prod/.cache/strix/usb4stream-layout-gpu.json"
-strix_ds41_context: 524288
+# 262144 since 2026-12-20 (the qualified ceiling is 524288): rank 0 has only ~2.0-2.3 GB MemAvailable with the vision
+# tower loaded, and a prefix capture is admitted only if MemAvailable - reserve >= predicted (~1.17 GB at 245K tokens,
+# ~1.3 GB at 290K). Above ~245K tokens the capture was bypassed, the resume point froze and every turn re-prefilled a
+# growing tail (slot 1: 1K -> 46K new tokens, 2.7 s -> 75 s per turn). A smaller window also shrinks the per-slot state
+# (447.8 MiB each at 524288 positions).
+strix_ds41_context: 262144
 strix_ds41_slots: 2
 strix_ds41_prefill_path: "device"
 strix_ds41_prefill_rows: "auto"
