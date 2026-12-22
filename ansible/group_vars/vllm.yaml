@@ -145,8 +145,8 @@ opencode_squad_roster:
         multi-file changes, long runs, collecting evidence. Never max (owner policy). Avoid low: its thinking cap (1536
         tokens a turn) is below what DS41 usually reasons per turn, so turns get cut and the guard falls back to thinking
         off. Its grunt runs at high, its drill at medium. To give one grunt task no-thinking, set the grunt's variant
-        with squad_patch (applies to the next dispatch), and set it back to high afterwards. Context: 262K window (cut from 524K on 2026-12-20: above about 245K tokens
-        follow-up turns lost their cache and re-read a growing tail), compacted at about 170K; 32K output. Recall was
+        with squad_patch (applies to the next dispatch), and set it back to high afterwards. Context: 320K window (the full 524K lost
+        its cache above about 245K tokens and re-read a growing tail), compacted at about 190K; 32K output. Recall was
         checked with one needle at 422K tokens on the larger window, so it covers this one. Keep a handoff well under
         the window; a big one mostly costs prefill time (see the m5 rule).
   drills:
@@ -232,12 +232,13 @@ vllm_endpoints:
       # machine" — 748B total / 16B active (faster 2-node DECODE than mm31:
       # 16B active < 23B, and the expert-TP2 split avoids the per-layer
       # cross-node combine mm31's TP2 pays). context = the engine's
-      # strix_ds41_context (262144 since 2026-12-20, below the 512K qualified
+      # strix_ds41_context (327680 since 2026-12-22, below the 512K qualified
       # ceiling so prefix captures keep fitting in rank 0's memory). The
-      # user's context-growth plugin compacts at 65% of this (~170K), so
-      # prompts stay well inside the range where captures are admitted.
+      # user's context-growth plugin compacts at 65%; on the 262144 window
+      # that fired at ~150K (65% of context minus output), so expect ~190K
+      # here, inside the range where captures are admitted.
       "deepseek-v4.1-flash-tp2":
-        context: 262144
+        context: 327680
         output: 32768
         name: "DeepSeek-V4.1-Flash 1214 TP2 (rot-lut S2, expert-TP2, 2x Strix Halo, USB4 STREAM)"
         capabilities:

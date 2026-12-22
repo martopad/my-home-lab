@@ -197,12 +197,14 @@ strix_ds41_profile: "turbo"
 strix_ds41_transport: "usb4auto"
 # Container copy of the USB4 layout for the GPU-direct transport (usb4-gpu), written by the launchers.
 strix_ds41_gpu_layout: "/home/prod/.cache/strix/usb4stream-layout-gpu.json"
-# 262144 since 2026-12-20 (the qualified ceiling is 524288): rank 0 has only ~2.0-2.3 GB MemAvailable with the vision
+# 327680 since 2026-12-22, 262144 from 2026-12-20 (the qualified ceiling is 524288). At 524288 rank 0 had only ~2.0-2.3 GB MemAvailable with the vision
 # tower loaded, and a prefix capture is admitted only if MemAvailable - reserve >= predicted (~1.17 GB at 245K tokens,
 # ~1.3 GB at 290K). Above ~245K tokens the capture was bypassed, the resume point froze and every turn re-prefilled a
-# growing tail (slot 1: 1K -> 46K new tokens, 2.7 s -> 75 s per turn). A smaller window also shrinks the per-slot state
-# (447.8 MiB each at 524288 positions).
-strix_ds41_context: 262144
+# growing tail (slot 1: 1K -> 46K new tokens, 2.7 s -> 75 s per turn). The window costs rank 0 about 250 MiB per 64K
+# (startup logs, 524288 vs 262144: slot state, prefill scratch, warm-up). 262144 ran 23 h / 2472 prefills with no
+# bypass and 3037 MiB MemAvailable at the end; 327680 should leave ~2.8 GB (estimate) against ~2.1 GB needed at the
+# prompt sizes opencode's compaction allows. Do not go higher with the vision tower loaded without re-measuring.
+strix_ds41_context: 327680
 strix_ds41_slots: 2
 strix_ds41_prefill_path: "device"
 strix_ds41_prefill_rows: "auto"
