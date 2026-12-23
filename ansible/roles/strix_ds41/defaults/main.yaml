@@ -141,6 +141,9 @@ strix_ds41_model_sets:
       # rot-lut prompt workspace: 2048 rows (~25 MB). The engine default is 256 rows unless the
       # prompt pieces are 4096 rows, which made S2 prefill slow (2026-12-17 arm A).
       - "STRIX_ROT_LUT_PREFILL_ROWS=2048"
+      # Each box computes half of the shared expert instead of all of it. Test 2026-12-23: 2.7 ms less per
+      # cycle. Sums are rounded in another order, so answers differ slightly from the unsplit engine.
+      - "STRIX_DS41_BATCH_SHARED=split"
 strix_ds41_set: "{{ strix_ds41_model_sets[strix_ds41_model_set] }}"
 strix_ds41_main_model: "{{ strix_ds41_set.main_model }}"
 
@@ -315,3 +318,7 @@ strix_ds41_peer_ssh_key: "/home/prod/.ssh/id_ed25519_m5ai02"
 strix_ds41_peer_launcher: "/home/prod/strix-ds41-rank1.sh"
 # rank1 log (the detached nohup target + status tail).
 strix_ds41_rank1_log: "/home/prod/strix-ds41-rank1.log"
+
+# Root layer: keep the memory fabric at 2000 MHz (it stays at 1700 MHz while DS41 writes). A oneshot unit;
+# stopping it returns the clock to automatic. Test 2026-12-23: 0.5 ms less per cycle, same answers.
+strix_ds41_fabric_clock: true

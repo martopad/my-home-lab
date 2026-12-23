@@ -1,0 +1,114 @@
+diff --git a/apps/deepseek41_serve_main.cpp b/apps/deepseek41_serve_main.cpp
+index 7d3c61114..5b8d07f7a 100644
+--- a/apps/deepseek41_serve_main.cpp
++++ b/apps/deepseek41_serve_main.cpp
+@@ -880,7 +880,11 @@ std::unique_ptr<VisionStack> make_vision_stack(const Args& a, const strix::deeps
+                                                const serve::media::Limits& limits) {
+     namespace ds = strix::deepseek41;
+     namespace vis = strix::vision;
+-    auto asset = ds::load_vision_asset(a.vision, &target);
++    // LOCAL PATCH (vision trial 2026-12-20): the slim base GGUF has no general.source.revision, so the target revision
++    // is empty and the tower check refuses it; infer it from the model filename like the pair defaults do.
++    auto vision_target = target;
++    if (vision_target.source_revision.empty()) vision_target.source_revision = ds::infer_source_revision_from_filename(a.model);
++    auto asset = ds::load_vision_asset(a.vision, &vision_target);
+     auto st = std::make_unique<VisionStack>(std::move(asset.source));
+     st->model = std::move(asset.model);
+     st->adapter = std::make_unique<ds::VisionAdapter>(st->model.config, asset.digest);
+diff --git a/include/strix/serve/chat_template.hpp b/include/strix/serve/chat_template.hpp
+index 4fcf2b972..ba32a85c8 100644
+--- a/include/strix/serve/chat_template.hpp
++++ b/include/strix/serve/chat_template.hpp
+@@ -28,6 +28,8 @@ struct ChatTemplateInput {
+     std::optional<bool> preserve_thinking;        // unset = keep earlier reasoning blocks
+     // A renderer can mark byte boundaries inside literal control spellings.
+     std::vector<std::size_t>* literal_breaks = nullptr;
++    // LOCAL PATCH (vision trial 2026-12-20): the server-written media placeholder text; a renderer must not split it.
++    std::string media_placeholder;
+ };
+ 
+ // Renders the prompt text exactly as the model's template does for text content. Image and
+diff --git a/src/serve/api.cpp b/src/serve/api.cpp
+index 79c57b8e7..91151f91d 100644
+--- a/src/serve/api.cpp
++++ b/src/serve/api.cpp
+@@ -1236,6 +1236,7 @@ struct ApiService::Impl {
+         std::string text;
+         std::vector<std::size_t> breaks;
+         input.literal_breaks = &breaks;
++        if (api_media && !api_media->kinds.empty() && api_media->kinds[0]) input.media_placeholder = api_media->kinds[0]->adapter->placeholder();
+         try { text = config.chat_renderer ? config.chat_renderer(input) : render_chat_template(input); }
+         catch (const ChatTemplateError& error) { throw ApiError(400, "invalid_request_error", error.what(), "messages"); }
+         ChatPrompt out;
+diff --git a/src/serve/deepseek_chat.cpp b/src/serve/deepseek_chat.cpp
+index 6b7067153..3d44d8755 100644
+--- a/src/serve/deepseek_chat.cpp
++++ b/src/serve/deepseek_chat.cpp
+@@ -163,7 +163,7 @@ std::string call_to_dsml(const Json& call) {
+     return "<" + invoke + " name=\"" + (space ? *space + "::" + name : name) + "\">\n" + params + "\n</" + invoke + ">";
+ }
+ 
+-std::string user_text(const Message& m, std::size_t base, std::vector<std::size_t>* breaks) {
++std::string user_text(const Message& m, std::size_t base, std::vector<std::size_t>* breaks, std::string_view media_placeholder) {
+     std::string out;
+     for (std::size_t i = 0; i < m.blocks.size(); ++i) {
+         if (i) out += "\n\n";
+@@ -175,6 +175,7 @@ std::string user_text(const Message& m, std::size_t base, std::vector<std::size_
+             const std::string_view text = block.text;
+             for (std::size_t j = 0; j < text.size(); ++j) {
+                 const auto tail = text.substr(j);
++                if (!media_placeholder.empty() && tail.starts_with(media_placeholder)) { j += media_placeholder.size() - 1; continue; }
+                 if (tail.starts_with("<think>") || tail.starts_with("</think>") ||
+                     tail.starts_with("<｜") || tail.starts_with("</｜") ||
+                     tail.starts_with("<tool_result>") || tail.starts_with("</tool_result>"))
+@@ -313,7 +314,7 @@ std::string render_deepseek_v41_chat(const ChatTemplateInput& input) {
+             out += m.content;
+             if (m.tools.is_array()) out += "\n\n" + render_tools(tools_for_encoding(m.tools));
+         } else if (m.role == "user") {
+-            out += kUser + user_text(m, prompt.size() + out.size() + kUser.size(), input.literal_breaks);
++            out += kUser + user_text(m, prompt.size() + out.size() + kUser.size(), input.literal_breaks, input.media_placeholder);
+         } else if (m.role == "latest_reminder") {
+             out += kLatestReminder + m.content;
+         } else {  // assistant
+--- a/include/strix/hip_hybrid_rot_lut_overlay.hpp
++++ b/include/strix/hip_hybrid_rot_lut_overlay.hpp
+@@ -137,12 +137,13 @@
+     // resident head and the same normalized input. Preserve the overlay's row tiling.
+     template <class TargetAt>
+     bool launch_head_rows(const HeadWindow& first, const float* input, unsigned rows, std::size_t count,
+-                          const TargetAt& target_at, hipStream_t stream) const {
++                          const TargetAt& target_at, hipStream_t stream,
++                          unsigned lane_rows = kLaneScheduleRows) const {
+         namespace hy = weight::hybrid_rot_lut;
+         if (!on() || !first || first.view.columns > width_ ||
+             hy::route(first.role, hy::Pass::decode, rows, wide_) != hy::Evaluation::integer) return false;
+         launch_status(project_integer_group(input, rows, first.view.columns, codes_, scales_,
+-            std::min(max_rows_, hy::kIntegerRows), count, target_at, stream));
++            std::min(max_rows_, hy::kIntegerRows), count, target_at, stream, lane_rows));
+         return true;
+     }
+ 
+--- a/src/hip_deepseek41_batch_forward.hip
++++ b/src/hip_deepseek41_batch_forward.hip
+@@ -1963,7 +1963,10 @@
+                     if (partial_shared) ds41::enqueue_add_inplace_f32(own, m.shared.p, std::size_t{R} * H, st);
+                     xport::ds41_exchange_raw_slots_staged<false>(wire, st, own, bytes,
+                         dist::Tag{static_cast<std::uint32_t>(dist::TagKind::half_sum), layer, 0U}, [&] {
+-                            if (partial_shared) return;
++                            if (partial_shared) {  // split shared expert: the window is free, read the next weights ahead
++                                if (m.prefetch_bytes) prefetch_after(s);
++                                return;
++                            }
+                             if (deferred_shared) {
+                                 enqueue_shared(*deferred_shared);
+                                 deferred_shared = nullptr;
+@@ -2088,7 +2091,8 @@
+                                                      : m.logits.p + sl.first;
+                         return ::strix::hip_rot_lut::IntegerTarget{&slice_head.view, y};
+                     };
+-                    if (!m.hybrid.launch_head_rows(m.hybrid_head.front().second, m.h.p, R, m.hybrid_head.size(), target, st))
++                    if (!m.hybrid.launch_head_rows(m.hybrid_head.front().second, m.h.p, R, m.hybrid_head.size(), target, st,
++                                                   strix::hip_rot_lut::kMaxRowsValu))
+                         throw std::logic_error("deepseek41 batch forward: the bound hybrid head declined a target pass");
+                     head_rows_to_logits();
+                 } else if (!m.trellis_head.empty() && m.headout) {  // same rows and bits, no staging (R1 in place, R > 1 to head_rows)

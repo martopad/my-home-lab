@@ -175,3 +175,43 @@
   when:
     - (strix_ds41_managed | default(false)) | bool
     - ansible_user | default('prod') == 'root'
+
+- name: Deploy the unit that keeps the memory fabric at 2000 MHz
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/gpu-fabric-clock.service
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Ansible-managed (strix_ds41 role).
+      [Unit]
+      Description=Keep the memory fabric at 2000 MHz for DS41
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      TimeoutStartSec=60
+      ExecStartPre=/bin/sh -c 'until [ -w /sys/class/drm/card0/device/pp_dpm_fclk ]; do sleep 1; done'
+      ExecStart=/bin/sh -c 'cd /sys/class/drm/card0/device && echo manual > power_dpm_force_performance_level && echo 7 > pp_dpm_fclk'
+      ExecStop=/bin/sh -c 'echo auto > /sys/class/drm/card0/device/power_dpm_force_performance_level'
+
+      [Install]
+      WantedBy=multi-user.target
+  register: strix_ds41_fabric_clock_unit
+  when:
+    - (strix_ds41_managed | default(false)) | bool
+    - strix_ds41_fabric_clock | bool
+    - ansible_user | default('prod') == 'root'
+
+- name: The memory fabric clock unit is on
+  ansible.builtin.systemd_service:
+    name: gpu-fabric-clock.service
+    daemon_reload: true
+    enabled: true
+    state: started
+  when:
+    # a dry run on a box without the unit has nothing to enable yet
+    - not (ansible_check_mode and strix_ds41_fabric_clock_unit is changed)
+    - (strix_ds41_managed | default(false)) | bool
+    - strix_ds41_fabric_clock | bool
+    - ansible_user | default('prod') == 'root'
