@@ -1,8 +1,8 @@
 ---
-# opencode itself, pinned: the v2 plugin API is new (opencode-quirk-guard was written against 2.4.1, running on 2.4.5), and v2
+# opencode itself, pinned: the v2 plugin API is new (opencode-quirk-guard was written against 2.4.1, running on 2.6.7), and v2
 # updates itself unless "autoupdate" is false (set in opencode.jsonc when this pin is on).
 opencode_pin_version: true
-opencode_version: "2.4.5"
+opencode_version: "2.6.7"
 opencode_npm_package: "@opencode/cli"
 opencode_install_prefix: "{{ ansible_user_dir }}/.local"
 
