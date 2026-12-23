@@ -15,8 +15,8 @@
 # strix-ds41-prepare-load reads it as a pack directory and fails. A pack is
 # built into a stage dir (the writer refuses an existing destination) and then moved into the root.
 set -euo pipefail
-{% if not strix_ds41_overlay %}
-# Model set {{ strix_ds41_model_set }} has no dense overlay: its routed experts come from a rot-lut pack,
+{% if not strix_ds41_set.prepared_packs | default(true) %}
+# Model set {{ strix_ds41_model_set }}: its routed experts come from a rot-lut pack,
 # so there is no prepared expert pack to build.
 echo "model set {{ strix_ds41_model_set }} uses no prepared expert pack: nothing to do"; exit 0
 {% endif %}

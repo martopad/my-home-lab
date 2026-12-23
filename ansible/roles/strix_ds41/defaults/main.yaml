@@ -130,6 +130,7 @@ strix_ds41_model_sets:
     trellis: ""
     trellis_mix_head: ""
     prepared_root: "/home/prod/.cache/strix/ds41-prepared-1214-s2"
+    prepared_packs: false   # the routed experts come from the rot-lut pack
     extra_env:
       - "STRIX_HYBRID_ROT_LUT_PACK=/models/DeepSeek-V4.1-Flash-1214.s2-275-325.rotlut-pack"
       # SHA-256 of the source checkpoint the pack was coded from (model card).
@@ -152,6 +153,9 @@ strix_ds41_main_model: "{{ strix_ds41_set.main_model }}"
 # overlay + (when the set has packs) the mix-B trellis attention (K4 every dense
 # site, K5 head). Mirrors the ds41-pair production_env(). All are the
 # ":ro"-mounted /models paths inside the container.
+# 6-bit dense weights for 1214-s2: override strix_ds41_overlay in host_vars, on BOTH boxes, together with
+# ds41-vision-speed-u6-engine.patch. Without that patch prompt reading loads a second, 8-bit copy (~5.7 GB per
+# box), which does not fit. Do not name the file c-u6-1214.gguf: the engine loads that name by itself.
 strix_ds41_overlay: "{{ strix_ds41_set.overlay }}"
 strix_ds41_trellis: "{{ strix_ds41_set.trellis }}"
 strix_ds41_trellis_mix_head: "{{ strix_ds41_set.trellis_mix_head }}"
