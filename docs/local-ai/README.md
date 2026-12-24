@@ -559,9 +559,10 @@ Two related wins worth taking at the same time:
   accumulates the raw material. This is the single largest lever available, and it
   is how frontier harnesses keep long sessions coherent.
 
-One trap: opencode V2 accepts an `instructions` array in config but **does not
-resolve it** — globs, paths, and URLs there are silently ignored. Use `AGENTS.md`.
-V1 did honour `instructions`.
+One trap: a file listed in the config's `instructions` array is sent **in addition
+to** `AGENTS.md` (seen in a recorded request of opencode 2.6.7; early V2 versions
+ignored the array). So a rule that stands in both files is in every prompt twice.
+Put rules in `AGENTS.md` and leave `opencode_instructions` empty.
 
 ### Prefer the community plugins over the hand-rolled ones
 
