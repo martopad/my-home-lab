@@ -95,99 +95,111 @@ opencode_instructions:
 # model and role. A worker on the lead's provider must be the lead's own model (a different one would unload the lead). `info`
 # is the routing rule the lead treats as binding; the plugin prefixes "Owner rule:" itself and the role adds the agent names.
 # Model-wide facts (variants, context) sit on the grunt entry: the filter joins a model's grunt and drill `info` into one
-# rule. Squad-wide rules (model_data.json has no global field; the sarge sees every grunt's description) sit on the
-# desktop grunt: the two-grunts-in-parallel option (user, 2026-12-21). Track records: Harbor trials, local-ai-setup-tests/lab/OPENCODE-FLEET-TRIAL-PLAN.md (2026-12-05/06).
-# Variants (user, 2026-12-11): the lead's own model always xhigh (the time cost is small); DS41 default medium (it is
-# thorough and slow), no-thinking the alternative: grunt no-thinking, drill medium. 2026-12-21 (user): grunt high. The engine renders DS41's effort as
-# "Reasoning Effort: N" in the system prompt (low 50, medium 62, high 75, xhigh/max 100; src/serve/deepseek_chat.cpp);
-# no-thinking is the chat mode (reply starts after </think>). ds41-guard caps thinking per turn at low 1536, medium 4096,
-# high 6144 tokens. Medium-vs-high sweep: local-ai-setup-tests/results/ds41-effort-20261201 (REPORT.md, oc-dbs).
+# rule. The lead can be either model (the user picks it per session; the plugin tells it "You are running on: ..."), so the
+# rules say what changes when the lead runs on the worker's own model. Rewritten 2026-12-24 after a session with DS41
+# leading and Qwen4 working (2026-12-20 to 23, one project: things to try, not proven gains): the old text assumed a Qwen4
+# lead. Track records: that session, and the Harbor trials (local-ai-setup-tests/lab/OPENCODE-FLEET-TRIAL-PLAN.md, 2026-12-05/06).
+# Variants (user, 2026-12-11): the desktop model always xhigh (the time cost is small); DS41 grunt high (user, 2026-12-21),
+# drill medium, no-thinking the alternative. The engine renders DS41's effort as "Reasoning Effort: N" in the system prompt
+# (low 50, medium 62, high 75, xhigh/max 100; src/serve/deepseek_chat.cpp); no-thinking is the chat mode (reply starts
+# after </think>). ds41-guard caps thinking per turn (budget_by_effort, site config: low 3072, medium and high 8192 tokens
+# since 2026-12). Medium-vs-high sweep: local-ai-setup-tests/results/ds41-effort-20261201 (REPORT.md, oc-dbs).
 opencode_squad_roster:
   grunts:
     - model: "{{ opencode_default_model }}"
       variant: "xhigh"
       info: >-
-        The default for quick edits and straightforward reasoning: single-file edits, configuration, simple servers and
-        scripts, puzzles and constraint problems, quick checks, anything that a run of the code can verify. Same model as
-        you, fast; always runs at xhigh. It has no track record of its own yet: Swift Qwen4 35B-A3B (a fine-tune of Qwen4
-        35B-A3B that thinks less) replaced the stock Qwen4 on 2026-12-17, which had replaced Qwen3.8 27B on 2026-12-12,
-        and its Harbor trials are still to come. The model it replaced could not tell when a task was beyond it and its
-        own tests passed on wrong answers (a cancellation task: success claimed 3 of 3 times, wrong 3 of 3; 0 of 6 hard
-        concurrency, polyglot-build and circuit tasks). Until this model has its own record, treat its "done, tests pass"
-        on those task types the same way: give them to the strong grunt, or check the result with a drill or a test you
-        wrote. If its result fails a check, THEN escalate to the strong grunt. Context: 196K window, recall checked at
-        170K; a reply is capped at 32K output tokens.
-        Option, two grunts on one task: when a task has more than one reasonable answer (a design choice, a root cause,
-        an implementation approach) and a second independent attempt is worth the time, you may dispatch two grunts in
-        parallel (both calls in one message) with the same brief, then compare: agreement is stronger evidence than one
-        agent's claim, and a disagreement shows you where to look. The pair that gives the most diversity is this grunt
-        and the m5 grunt: different models on separate machines that really run at the same time (the m5 one sets the
-        pace). The m5 grunt twice also works (it has 2 request slots), at about half speed each. Never this grunt twice:
-        the second waits for the first. If both may edit files, give each its own working copy (a git worktree or a
-        scratch directory) and name it in the brief, or they overwrite each other's work; then take the better result,
-        combine them yourself, or have a drill compare them. Not for routine work that one run can check.
+        The fast worker: use it when running something shows whether the job succeeded. Builds, fixes from a clear spec,
+        file edits, scripts, configuration, parsing files and logs, release steps, and probe jobs (below). Track record
+        (one project, 2026-12-20 to 23, a DS41 lead checking the results): 15 build, fix and release jobs, 11 of them done
+        in one pass; one audio fix that had passed its check later failed on the target device. Not for open "why"
+        questions: in the same project it named a wrong root cause with confidence and kept a wrong claim after a
+        correction. Not for hard concurrency, polyglot builds or circuit puzzles either: the model before it claimed
+        success there and was wrong. Its "done" is a claim: put an end state you can observe in the brief ("log lines for
+        all four tabs and no crash"), not a time limit, and check that end state. Start a fresh session for each new job:
+        a reused one went in circles on a crash that a fresh one solved in 6 minutes.
+        Probe job: when the question is what a running program really does, do not send more reading. Pick the
+        measurement that would decide it, and have this grunt take it: in a git worktree of its own it may edit, build and
+        run, and it adds logging or hooks behind an environment variable that is off by default. It reports the measured
+        values, the log lines and the exact command, not a verdict; you interpret them. If two read-only passes have not
+        narrowed a question, the next step is a probe. If a worker asks for a measurement it is not allowed to make, allow
+        it in a worktree. Keep a probe that worked: commit it with its switch off by default and a line in the project's
+        docs. Do not revert it, and do not leave it only in /tmp.
+        If you run on DS41: give this grunt whole jobs and do not steer it step by step, because each of your reviews
+        takes longer than its pass. Dispatch it while you go on reasoning about something else, if you can.
+        If you run on this same model: it is no stronger than you and it runs while you wait. Use it to keep long output
+        out of your context, and send what is beyond you to the m5 grunt.
+        Second opinion: when a task has more than one reasonable answer (a design choice, an implementation approach), two
+        independent attempts with the same brief show you where to look: agreement is stronger evidence than one claim. A
+        Qwen4 lead dispatches this grunt and the m5 grunt together (both calls in one message; the m5 one sets the pace).
+        A DS41 lead makes one attempt itself and gives this grunt the other. Never two of this grunt at once: the second
+        waits for the first. If both may edit files, give each its own worktree and name it in the brief. Not for routine
+        work that one run can check.
+        Always runs at xhigh. Context: 196K window, recall checked at 170K; a reply is capped at 32K output tokens.
     - model: "m5/deepseek-v4.1-flash-tp2"
       variant: "high"
       info: >-
-        Reserve for work your own model has failed at or is likely to get subtly wrong: concurrency, cancellation and
-        signal handling, multi-file debugging, compiler/runtime/build internals, long-running or large-scale work. Very
-        thorough and slow, it eats a lot of time (fix-ocaml-gc took the earlier 1017 checkpoint 20-35 min): never use it for puzzles, scripts or
-        file edits that you can check by running them, and never for anything quick. Track record (Harbor 2026-12-05/06,
-        earlier 1017 checkpoint, thinking on; not yet re-run on the current 1214 S2 weights): it solved the hard tasks Qwen failed or was slow on, with no false success claims:
-        fix-ocaml-gc 3 of 3, circuit-fibsqrt 1 of 1 (52 min), kv-store-grpc 3 of 3 (3-12 min). Where the time goes:
-        thinking. In a local review sweep (2026-12-01, 1017, 6 runs per effort) reasoning was 85-90% of everything it
-        generated, and medium (mean 37 min) was no faster than high (38 min): it thought about 30% less per turn but took
-        more turns; both found the planted bug in 4 of 6. A lower effort does not save time, turning thinking off does.
-        Variants: high is the grunt's setting, for work that needs DS41's own reasoning: root-causing a subtle bug,
-        design choices, concurrency logic. no-thinking is the model's chat mode, no reasoning tokens at all; still
-        thorough in reading code and running tools, but it reasons less per step (published Intelligence Index: 19
-        without reasoning, 29 at high), so give it a clear goal and check its end state; it suits executing a plan,
-        multi-file changes, long runs, collecting evidence. Never max (owner policy). Avoid low: its thinking cap (1536
-        tokens a turn) is below what DS41 usually reasons per turn, so turns get cut and the guard falls back to thinking
-        off. Its grunt runs at high, its drill at medium. To give one grunt task no-thinking, set the grunt's variant
-        with squad_patch (applies to the next dispatch), and set it back to high afterwards. Context: 320K window (the full 524K lost
-        its cache above about 245K tokens and re-read a growing tail), compacted at about 190K; 32K output. Recall was
-        checked with one needle at 422K tokens on the larger window, so it covers this one. Keep a handoff well under
-        the window; a big one mostly costs prefill time (see the m5 rule).
+        The strong and slow worker. If you run on DS41 yourself, do not start it: it is the same model on the same two
+        boxes. It halves your speed, and together you overflow the shared cache (about 245K tokens; a lead at 153K and a
+        grunt at 196K did, and the lead sat idle for 31 minutes and then had to read its context again). Do that reasoning
+        yourself. The exception is an independent check that the user asks for: keep its brief small. As soon as someone
+        names the test that would decide the question, run that test instead of waiting for another analysis.
+        If you run on Qwen4: give it what you have failed at or are likely to get subtly wrong: open root-cause questions,
+        concurrency, cancellation and signal handling, multi-file debugging, compiler, runtime and build internals. Never
+        use it for puzzles, scripts or edits that you can check by running them, and never for anything quick. Do not wait
+        idle for it: run the desktop grunt on another part meanwhile.
+        Track record (Harbor 2026-12-05/06, an earlier checkpoint, thinking on): it solved the hard tasks Qwen failed or
+        was slow on, with no false success claims: fix-ocaml-gc 3 of 3 (20-35 min), circuit-fibsqrt 1 of 1 (52 min),
+        kv-store-grpc 3 of 3 (3-12 min). Most of its time is thinking (85-90% of what it generates). A lower effort does
+        not save time (medium 37 min, high 38 min in a review sweep), turning thinking off does.
+        Variants: high is the grunt's setting, for work that needs its reasoning. no-thinking suits executing a plan,
+        multi-file changes, long runs and collecting evidence; it reads thoroughly but does not connect the facts (on
+        2026-12-23 it had the answer to a root-cause question in front of it and went on searching for 40 minutes), so
+        give it a clear goal and draw the conclusion yourself. To use it for one task, set the grunt's variant with
+        squad_patch (applies to the next dispatch), and set it back to high afterwards. Never max (owner policy). Avoid
+        low: its thinking cap (3072 tokens a turn) cuts turns short.
+        Its older thinking is dropped from long sessions: ask in the brief for findings as written lines (FOUND, UNTESTED
+        GUESS, RULED OUT, OPEN). Context: 320K window, compacted at about 190K; 32K output. Keep a handoff well under the
+        window: a big one mostly costs reading time (see the m5 rule).
   drills:
     - model: "{{ opencode_default_model }}"
       variant: "xhigh"
       info: >-
-        The drill on your own model is a fast second opinion, not a stronger one: use it to review the desktop grunt's
-        routine output. It has no shell and cannot run tests: give it the task, the changed file paths, the test output
-        and the exact claim to check.
+        The drill on this model is a fast reviewer for routine output, not a strong one. It approves plausible claims, so do
+        not let it settle a root cause: a measurement does that. It has no shell and cannot run tests: give it the task,
+        the changed file paths, the test output and the exact claim to check.
     - model: "m5/deepseek-v4.1-flash-tp2"
       variant: "medium"
       info: >-
-        The drill (reviewer) on this model is only for reviewing the strong grunt's hard-work output; do not use it on
-        easy tasks. A review takes long (30 min on fix-ocaml-gc at a higher reasoning level). It has no shell and cannot
-        run tests: give it the task, the changed file paths, the test output and the exact claim to check, or it wastes
-        steps working around the missing shell (56 steps in one test).
+        The drill (reviewer) on this model is for hard work done by another model; do not use it on easy tasks. If you run
+        on DS41 yourself, review it yourself instead. A review takes long (30 min on fix-ocaml-gc at a higher reasoning
+        level). It has no shell and cannot run tests: give it the task, the changed file paths, the test output and the
+        exact claim to check, or it wastes steps working around the missing shell (56 steps in one test).
 # Per provider: `plan` is the billing line shown to the lead (the local GPUs cost nothing per token); `info` is a routing
 # rule for every model of that provider (hardware, request slots, speed). A bare string would be read as the plan only.
 # Figures: request slots from the serving config (llama.cpp --parallel on the desktop default model, strix_ds41_slots),
-# speeds measured 2026-12-10/11 (m5) and 2026-12-17 (desktop, the qwen4-35b-a3b-swift calibration re-check).
+# speeds measured 2026-12-17 (desktop, the qwen4-35b-a3b-swift calibration re-check) and 2026-12-23/24 (m5, docs/local-ai/ds41.md).
 opencode_squad_provider_notes:
   desktop:
     plan: "local GPU, no per-token cost"
     info: >-
       One RTX 5090 in this desktop (llama.cpp), a separate machine from m5: desktop and m5 agents really run in
-      parallel. One request runs at a time here and your own turns are one of them: a desktop agent runs while you
-      wait for its result, and any other desktop request (a second desktop agent, a context compaction) waits in a
-      queue until the running turn has finished, reading and writing (a 170K-token prompt alone takes about 25 s to
-      read). Run desktop agents one at a time. Switching between sessions is cheap: earlier context is kept in RAM
-      and restored, not re-read. Prompt reading about 6,700 tok/s; decode about 220 tok/s on prose,
+      parallel. One request runs at a time here: any other desktop request (a second desktop agent, a context
+      compaction) waits in a queue until the running turn has finished, reading and writing (a 170K-token prompt alone
+      takes about 25 s to read). Run desktop agents one at a time. If you run on this GPU yourself, your own turns are one
+      of those requests: a desktop agent runs while you wait for its result. Switching between sessions is cheap: earlier
+      context is kept in RAM and restored, not re-read. Prompt reading about 6,700 tok/s; decode about 220 tok/s on prose,
       330 on code.
   m5:
     plan: "local GPU, no per-token cost"
     info: >-
-      Two Strix Halo boxes that together serve ONE copy of this model, separate from the desktop. 2 request slots: a
-      third m5 agent waits in a queue. Decode about 29 tok/s on prose and 56 tok/s on code for one stream, about 46 tok/s total for
-      two: a second m5 agent running at the same time slows both to about 23 tok/s each. Run one m5 agent at a time by default; run two
-      together only for independent work where neither result is needed before the next step. Prefill about
-      1,000-1,400 tok/s, so a fresh 100K-token handoff takes about 1.5 min before the first token. Follow-up turns
-      reuse earlier context from a small cache: one long session fits, two long sessions at once can push each other
-      out. The cache is lost when the pair restarts. Always loaded, no swap delay.
+      Two Strix Halo boxes that together serve ONE copy of this model, separate from the desktop. 2 request slots, and if
+      you run on DS41 yourself your own session is one of them; a third request waits in a queue. Decode about 35 tok/s on
+      prose and 57 tok/s on code for one stream, about 51 tok/s in total for two, so a second one slows both to about half.
+      Run one m5 session at a time by default. Prefill about 1,000-1,400 tok/s, so a fresh 100K-token handoff takes about
+      1.5 min before the first token. Follow-up turns reuse earlier context from a small cache of about 245K tokens in
+      total: one long session fits, two long ones push each other out and are read again from the start. The cache is lost
+      when the pair restarts. Always loaded, no swap delay.
 
 # Active opencode plugins (the billion-context plugin is retired; its
 # config block no longer needs the VRAM arithmetic).
