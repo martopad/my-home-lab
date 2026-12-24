@@ -1,6 +1,10 @@
 {
   "$schema": "https://raw.githubusercontent.com/cortexkit/magic-context/master/assets/magic-context.schema.json",
   "enabled": true,
+{% if opencode_magic_context_keep_reasoning_tokens %}
+  // Earlier thinking kept when the prompt is rebuilt, in tokens per model; the plugin's default is 10,000.
+  "keep_reasoning_tokens": {{ opencode_magic_context_keep_reasoning_tokens | to_json }},
+{% endif %}
   "historian": {
     // Historian agents always run with zero tools and locked permissions
     // (allowedTools: [], lockPermissions: true in the plugin), so no

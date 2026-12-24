@@ -12,7 +12,7 @@ opencode_install_prefix: "{{ ansible_user_dir }}/.local"
 # Gated per host (host_vars: true only on the box that runs the opencode client).
 opencode_quirk_guard_managed: false
 opencode_quirk_guard_repo: "https://github.com/martopad/opencode-quirk-guard.git"
-opencode_quirk_guard_version: "v0.2.4"
+opencode_quirk_guard_version: "v0.2.5"
 # merged over the plugin's DEFAULTS; {} = the plugin's defaults; {"enabled": false} switches it off
 opencode_quirk_guard_config: {}
 
@@ -35,6 +35,13 @@ opencode_magic_context_historian_model: "{{ opencode_default_model }}"
 # priority -1 so the SGLang prefix cache evicts the historian's one-off prompts before the main session's prefix (the
 # llama.cpp entries have no such hint, their historian variant is plain no-thinking)
 opencode_magic_context_historian_variant: "historian"
+# How much of a model's earlier thinking (tokens, newest first) survives when magic-context rebuilds the prompt, by model
+# ("provider/model", "provider/*" or "default"). Models not listed keep the plugin's fixed 10,000. DS41 keeps its
+# conclusions in its thinking and rarely writes them down: over 118 cuts on 2026-12-23, 30,000 would have avoided 75% of
+# what this trim removed, for about 2,400 more tokens per cut. It does not help with the larger loss (85%), thinking in
+# messages that are folded into a summary: the "findings" reminder of opencode-quirk-guard is for that.
+opencode_magic_context_keep_reasoning_tokens:
+  m5/deepseek-v4.1-flash-tp2: 30000
 
 # Hide every provider except "desktop" and the vllm_endpoints providers: renders `policies` (provider.use deny *,
 # then allow each of ours) into opencode.jsonc, which removes opencode's own hosted models from the catalog and the

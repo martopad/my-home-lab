@@ -640,6 +640,18 @@ bandwidth-bound: the 9800X3D's single CCD reads ~60 GB/s, so a 4B BF16 model
 caps near 7 tok/s and even a 4B Q4 near 20. Real historian requests are ~40K
 tokens, whose CPU prefill alone takes minutes.
 
+**The historian never sees the thinking.** Its input is the visible text and the tool calls (command lines, no output),
+so a conclusion that exists only in the thinking is gone once its message is folded. DS41 works that way: about 98% of its
+steps in a long session on 2026-12-23 had no visible text, and it solved the same problem again after a cut. Two settings
+work against that:
+
+- `opencode-quirk-guard` (0.2.5, feature `findings`) adds a reminder to DS41's next request after 15 tool calls without a
+  written finding, so that it writes its findings as visible text, which the historian does get. Folding caused 85% of the
+  lost thinking (118 cuts). The same request in `AGENTS.md` did nothing: 0 of 24 replies followed it. The reminder is never
+  stored in the session, because DS41 stops answering reminders it finds in its history.
+- `opencode_magic_context_keep_reasoning_tokens` (role `opencode`) raises how much thinking survives in the messages that
+  are not folded, from the plugin's 10,000 tokens to 30,000 for DS41. That trim caused the other 15%.
+
 Things that still apply:
 
 - **Built-in compaction must be disabled**, or the two systems corrupt each
