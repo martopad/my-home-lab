@@ -31,7 +31,8 @@ opencode_pod_version: "v0.1.0"
 # share one exclusive GPU group and a different id would swap models on every request.
 opencode_magic_context_managed: true
 opencode_magic_context_historian_model: "{{ opencode_default_model }}"
-# a variant of that model in the opencode catalog (opencode_variants): no thinking; on the SGLang entries also request
+# a variant of that model in the opencode catalog (opencode_variants): no thinking (Muse Glimmer cannot switch it off: low
+# effort); on the SGLang entries also request
 # priority -1 so the SGLang prefix cache evicts the historian's one-off prompts before the main session's prefix (the
 # llama.cpp entries have no such hint, their historian variant is plain no-thinking)
 opencode_magic_context_historian_variant: "historian"

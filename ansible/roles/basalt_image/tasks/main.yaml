@@ -1,0 +1,31 @@
+---
+# Container image of the Basalt engine (github.com/jesdga95/basalt, no published image): upstream's own Dockerfile,
+# built rootless from the pinned commit. The build compiles for sm_120 and needs no GPU. Gate: basalt_image_managed;
+# user-scope, so root runs skip it (same contract as the llama_swap role).
+- name: Fetch Basalt at the pinned commit
+  ansible.builtin.git:
+    repo: "{{ basalt_repo }}"
+    dest: "{{ basalt_src }}"
+    version: "{{ basalt_commit }}"
+  when: &gate
+    - (basalt_image_managed | default(false)) | bool
+    - (ansible_user_id | default('prod')) | string == (llama_swap_user | default('prod')) | string
+  tags: basalt_image
+
+- name: Check for the Basalt image
+  ansible.builtin.command: podman image exists {{ basalt_image }}
+  register: basalt_image_present
+  check_mode: false   # read-only probe; the build task below needs it to report a missing image in a dry-run
+  changed_when: false
+  failed_when: false
+  when: *gate
+  tags: basalt_image
+
+- name: Build the Basalt image
+  ansible.builtin.command: >-
+    podman build -q -t {{ basalt_image }} --build-arg BASALT_MODELS={{ basalt_models }} {{ basalt_src }}
+  when:
+    - (basalt_image_managed | default(false)) | bool
+    - (ansible_user_id | default('prod')) | string == (llama_swap_user | default('prod')) | string
+    - basalt_image_present.rc != 0
+  tags: basalt_image

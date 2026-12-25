@@ -1,0 +1,8 @@
+---
+# Gate (host_vars). The pins (basalt_repo, basalt_commit, basalt_image) are in group_vars/vllm.yaml, next to the
+# catalog entry that runs the image.
+basalt_image_managed: false
+basalt_src: "/home/{{ llama_swap_user | default('prod') }}/.local/share/basalt/src"
+# Architectures compiled in (upstream cmake/models.cmake): only what the catalog serves. The image is rebuilt only
+# when its tag is missing, so after changing this, remove the image or change the tag in basalt_image.
+basalt_models: "museglimmer"

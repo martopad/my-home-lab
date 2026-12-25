@@ -44,6 +44,9 @@
     # DS41 loop guard (ds41_guard role): up BEFORE llama_swap renders the
     # DS41 entry that proxies to it.
     - ds41_guard
+    # Basalt engine image (desktop): built before llama_swap renders the entry that runs it.
+    - role: basalt_image
+      tags: [basalt_image]
     - llama_swap
     - role: opencode
       tags: [opencode]

@@ -82,10 +82,11 @@ system_base_packages:
   - app-containers/podman
   - app-containers/nvidia-container-toolkit
 
-# Default since 2026-12-17 (user decision): Swift Qwen4 35B-A3B on llama.cpp, replacing the stock Qwen4 35B-A3B entry
-# (default 2026-12-12 to 2026-12-17). Before that "desktop/qwen3.8-27b-swift-text", which stays in the catalog as a
-# fallback. The squad's desktop grunt/drill and the magic-context historian follow this value.
-opencode_default_model: "desktop/qwen4-35b-a3b-swift"
+# Default since 2026-12-25 (user decision): Muse Glimmer 1.5 30B on Basalt. Before it, Swift Qwen4 35B-A3B on
+# llama.cpp (2026-12-17 to 2026-12-25), which stays in the catalog as a fallback, as does
+# "desktop/qwen3.8-27b-swift-text". The magic-context historian, prober/explore (and the squad's desktop grunt/drill,
+# when that is on) follow this value.
+opencode_default_model: "desktop/muse-glimmer-1.5-30b"
 
 # Extra files for the system prompt. ~/.config/opencode/AGENTS.md (roles/opencode/files/global-rules.md) is loaded without being
 # listed. Do not list a file whose text is in AGENTS.md too: it is sent twice, as tool-use-rules.md was until it was removed on 2026-12-24.
@@ -112,6 +113,7 @@ opencode_squad_roster:
       info: >-
         The fast worker: use it when running something shows whether the job succeeded. Builds, fixes from a clear spec,
         file edits, scripts, configuration, parsing files and logs, release steps, and probe jobs (below). Track record
+        of the PREVIOUS desktop model, Swift Qwen4; this one has none yet, so treat its limits as at least these
         (one project, 2026-12-20 to 23, a DS41 lead checking the results): 15 build, fix and release jobs, 11 of them done
         in one pass; one audio fix that had passed its check later failed on the target device. Not for open "why"
         questions: in the same project it named a wrong root cause with confidence and kept a wrong claim after a
@@ -132,11 +134,11 @@ opencode_squad_roster:
         out of your context, and send what is beyond you to the m5 grunt.
         Second opinion: when a task has more than one reasonable answer (a design choice, an implementation approach), two
         independent attempts with the same brief show you where to look: agreement is stronger evidence than one claim. A
-        Qwen4 lead dispatches this grunt and the m5 grunt together (both calls in one message; the m5 one sets the pace).
+        desktop-model lead dispatches this grunt and the m5 grunt together (both calls in one message; the m5 one sets the pace).
         A DS41 lead makes one attempt itself and gives this grunt the other. Never two of this grunt at once: the second
         waits for the first. If both may edit files, give each its own worktree and name it in the brief. Not for routine
         work that one run can check.
-        Always runs at xhigh. Context: 196K window, recall checked at 170K; a reply is capped at 32K output tokens.
+        Always runs at xhigh. Context: 262K window, recall checked at 247K; a reply is capped at 32K output tokens.
     - model: "m5/deepseek-v4.1-flash-tp2"
       variant: "high"
       info: >-
@@ -145,7 +147,7 @@ opencode_squad_roster:
         grunt at 196K did, and the lead sat idle for 31 minutes and then had to read its context again). Do that reasoning
         yourself. The exception is an independent check that the user asks for: keep its brief small. As soon as someone
         names the test that would decide the question, run that test instead of waiting for another analysis.
-        If you run on Qwen4: give it what you have failed at or are likely to get subtly wrong: open root-cause questions,
+        If you run on the desktop model: give it what you have failed at or are likely to get subtly wrong: open root-cause questions,
         concurrency, cancellation and signal handling, multi-file debugging, compiler, runtime and build internals. Never
         use it for puzzles, scripts or edits that you can check by running them, and never for anything quick. Do not wait
         idle for it: run the desktop grunt on another part meanwhile.
@@ -178,19 +180,17 @@ opencode_squad_roster:
         exact claim to check, or it wastes steps working around the missing shell (56 steps in one test).
 # Per provider: `plan` is the billing line shown to the lead (the local GPUs cost nothing per token); `info` is a routing
 # rule for every model of that provider (hardware, request slots, speed). A bare string would be read as the plan only.
-# Figures: request slots from the serving config (llama.cpp --parallel on the desktop default model, strix_ds41_slots),
-# speeds measured 2026-12-17 (desktop, the qwen4-35b-a3b-swift calibration re-check) and 2026-12-23/24 (m5, docs/local-ai/ds41.md).
+# Figures: request slots from the serving config (Basalt --max-running on the desktop default model, strix_ds41_slots),
+# speeds measured 2026-12-25 (desktop, muse-glimmer-1.5-30b) and 2026-12-23/24 (m5, docs/local-ai/ds41.md).
 opencode_squad_provider_notes:
   desktop:
     plan: "local GPU, no per-token cost"
     info: >-
-      One RTX 5090 in this desktop (llama.cpp), a separate machine from m5: desktop and m5 agents really run in
-      parallel. One request runs at a time here: any other desktop request (a second desktop agent, a context
-      compaction) waits in a queue until the running turn has finished, reading and writing (a 170K-token prompt alone
-      takes about 25 s to read). Run desktop agents one at a time. If you run on this GPU yourself, your own turns are one
-      of those requests: a desktop agent runs while you wait for its result. Switching between sessions is cheap: earlier
-      context is kept in RAM and restored, not re-read. Prompt reading about 6,700 tok/s; decode about 220 tok/s on prose,
-      330 on code.
+      One RTX 5090 in this desktop (Basalt), a separate machine from m5: desktop and m5 agents really run in
+      parallel. Three requests run at once here (your own counts if you run on this GPU); they share the speed. Long
+      prompts are read one at a time (a 190K-token prompt takes about 37 s), short requests slip in between. Switching
+      between sessions is cheap: earlier context is kept and not re-read. Prompt reading about 5,300 tok/s on long
+      prompts; decode about 200 tok/s on prose, 590 on new code, 830 when rewriting a file, about 760 in total for three.
   m5:
     plan: "local GPU, no per-token cost"
     info: >-
@@ -338,6 +338,13 @@ podman_cache_base: "{{ ansible_user_dir }}/.cache"
 # Share base for the SGLang runtime (chat template, API keys, logs, caches).
 sglang_share_base: "{{ ansible_user_dir }}/.local/share/sglang-rtx5090-mtp"
 
+# --- Basalt engine (basalt_image role; desktop only) ---------------------
+# Built locally from the pinned commit (tag v0.11.0). One lead developer and a young project: read the changelog
+# before moving the pin, and change the image tag with it.
+basalt_repo: "https://github.com/jesdga95/basalt.git"
+basalt_commit: "14a54d72362ff3c92d15acc19fd3054cf20bc3b6"
+basalt_image: "localhost/basalt:0.11.0"
+
 gpu_podman_flags:
   - "--device nvidia.com/gpu=all"
   - "--group-add keep-groups"
@@ -361,6 +368,7 @@ llama_swap_routing:
       - "qwen3.8-27b-text"
       - "qwen3.8-27b-swift-text"
       - "qwen4-35b-a3b-swift"
+      - "muse-glimmer-1.5-30b"
 
 target_models:
   # limit_output: max tokens requested in a single model response. With
@@ -794,7 +802,7 @@ target_models:
   # ---------------------------------------------------------------------------
   # Swift Qwen4 35B-A3B (ukisai/Swift-Qwen4-35B-A3B-GGUF Q4_K_XL at revision
   # 660ec6cb76afef682697c24d03c331ee2d9c0d05), text+image, on llama.cpp. The
-  # opencode default since 2026-12-17 (user decision; opencode_default_model).
+  # opencode default from 2026-12-17 to 2026-12-25; now a fallback.
   # It replaced the stock Qwen4 35B-A3B entry (unsloth/Qwen4-35B-A3B-GGUF
   # UD-Q4_K_XL at 3260a77d6f04ad2a5b227b1915b6a1d148140fad, default from
   # 2026-12-12), which had replaced the two Qwen3.8 27B entries above (still
@@ -983,6 +991,112 @@ target_models:
         body:
           chat_template_kwargs:
             reasoning_effort: low
+      - id: high
+        body:
+          chat_template_kwargs:
+            reasoning_effort: high
+      - id: xhigh
+        body:
+          chat_template_kwargs:
+            reasoning_effort: xhigh
+    opencode_enabled: true
+
+  # ---------------------------------------------------------------------------
+  # Muse Glimmer 1.5 30B (Meta, dense, Apache 2.0) on Basalt, text+image. Added
+  # 2026-12-25; the opencode default since the same day (opencode_default_model).
+  # Pack:
+  # jesdga/Muse-Glimmer-1.5-Basalt at cc9927ff66a17699b784c3840ca2537e61a841d3
+  # (the engine author's repack of Meta's NVFP4 weights and DFlash 2 drafter,
+  # 17.98 GiB, sha256 81e22de281e86879333edc91f5a0b1c9e0bbd98c58f9a6da013921260cab385e). Download:
+  #   hf download jesdga/Muse-Glimmer-1.5-Basalt Muse-Glimmer-1.5-30B-NVFP4.basalt \
+  #     --revision cc9927ff66a17699b784c3840ca2537e61a841d3
+  # Settings (user decision 2026-12-25): 3 requests at once, 262,144 each.
+  # --kv-pool full allocates all slots' KV at start, so VRAM stays flat and a
+  # start that does not fit fails at once (exit 78). --health-loading 503 keeps
+  # llama-swap waiting until the model is loaded, not only listening.
+  # Measured on the desktop 5090 (2026-12-25, one run each, temperature 1.0):
+  # load 7 s; process 24,700 MiB (~24.4 GiB at peak, three 200K conversations),
+  # planner said 23.3 GiB without CUDA's own overhead. One request: 200 tok/s
+  # prose, 590 new code, 830 rewriting a file; three at once ~760 tok/s in all.
+  # Prompt read ~5,300 tok/s at 185-250K. Long prompts are read one at a time
+  # (three of ~190K: first output after 40, 73 and 111 s); a short request
+  # during one waited 1.3 s. The model port warns "no api key": it is published
+  # on 127.0.0.1 only. Also warns that parked conversations are not page-locked
+  # (memlock limit 4 GiB): they stay in ordinary RAM.
+  # ---------------------------------------------------------------------------
+  - id: "muse-glimmer-1.5-30b"
+    name: "Muse Glimmer 1.5 30B (Basalt)"
+    llama_swap_enabled: true
+    max_model_len: 262144
+    limit_output: 32768
+    container_name: "basalt-muse-glimmer-1.5-30b"
+    vllm: false
+    # Hardened as upstream's docs/platforms.md: read-only root, no capabilities, model files read-only. The image
+    # runs as uid 1000; /data (engine log) is a tmpfs. Its entrypoint reads a config file, replaced here by flags.
+    # The whole hub is mounted: a snapshot's file is a link chain that ends in hub/blobs/, outside the repo's folder.
+    podman_flags:
+      - "--device nvidia.com/gpu=all"
+      - "--group-add keep-groups"
+      - "--read-only"
+      - "--tmpfs /tmp"
+      - "--tmpfs /data:mode=1777"
+      - "--cap-drop ALL"
+      - "--security-opt no-new-privileges"
+      - "--pids-limit 2048"
+      - "--entrypoint basalt"
+      - "-p 127.0.0.1:${PORT}:8000"
+      - "-v {{ podman_cache_base }}/huggingface/hub:/models:ro,z"
+    vllm_image: "{{ basalt_image }}"
+    positional_model: "serve /models/models--jesdga--Muse-Glimmer-1.5-Basalt/snapshots/cc9927ff66a17699b784c3840ca2537e61a841d3/Muse-Glimmer-1.5-30B-NVFP4.basalt"
+    vllm_args:
+      - "--alias muse-glimmer-1.5-30b"
+      - "--host 0.0.0.0"
+      - "--port 8000"
+      - "--max-running 3"
+      - "--max-context 262144"
+      - "--kv int8"
+      - "--kv-pool full"
+      - "--conversation-cache-mib 8192"
+      - "--vision dynamic"
+      # opencode asks for the full limit_output; without this a prompt past max_model_len - limit_output is a 400.
+      - "--fit-max-tokens"
+      - "--health-loading 503"
+    cmdStop: "podman stop --time 30 --ignore basalt-muse-glimmer-1.5-30b"
+    proxy: "http://127.0.0.1:${PORT}"
+    checkEndpoint: "/health"
+    ttl: 0
+    use_model_name: "muse-glimmer-1.5-30b"
+    unload_timeout: 60
+    llama_swap_capabilities:
+      in:
+        - text
+        - image
+      out:
+        - text
+      tools: true
+      context: 262144
+    opencode_capabilities:
+      input: [text, image]
+      output: [text]
+      reasoning:
+        supported: true
+        toggle: false
+        effort: [low, medium, high, xhigh]
+    # Sampling comes from the model file. Thinking cannot be switched off (none = low), so the historian variant
+    # (magic-context runs it on the default model) is low effort.
+    opencode_variants:
+      - id: historian
+        body:
+          chat_template_kwargs:
+            reasoning_effort: low
+      - id: low
+        body:
+          chat_template_kwargs:
+            reasoning_effort: low
+      - id: medium
+        body:
+          chat_template_kwargs:
+            reasoning_effort: medium
       - id: high
         body:
           chat_template_kwargs:

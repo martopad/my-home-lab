@@ -15,6 +15,7 @@ llama_swap_deploy: true    # this box runs the llama-swap service
 llama_swap_user: USER    # desktop: the service user is the desktop
                            # user itself (files live in
                            # /home/USER/.config — pre-prod layout)
+basalt_image_managed: true   # Basalt engine image for the Muse Glimmer entry (roles/basalt_image)
 stuff_overlay_managed: true  # keep the stuff overlay registered + synced
 # This box is Gentoo with the stuff overlay registered: llama-swap is
 # portage-managed (sci-misc/llama-swap-265 installed; the role keeps
