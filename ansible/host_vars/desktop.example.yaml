@@ -9,7 +9,8 @@
 opencode_managed: true     # only this box renders ~/.config/opencode/opencode.jsonc
 opencode_sandbox_managed: true   # opencode-pod launcher + localhost/opencode-sandbox:1 image (roles/opencode/files/sandbox)
 opencode_quirk_guard_managed: true   # opencode-quirk-guard in ~/.config/opencode/plugins (roles/opencode defaults)
-opencode_squad_managed: true   # opencode-squad plugin + squad.json/model_data.json next to opencode.jsonc (roster: group_vars/vllm.yaml)
+opencode_squad_managed: false   # opencode-squad plugin; off since 2026-12-25, replaced by our own roles (next line)
+opencode_agents_managed: true   # prober + orchestrator in ~/.config/opencode/agents (roles/opencode/templates/agents). Back: swap both values
 llama_swap_deploy: true    # this box runs the llama-swap service
 llama_swap_user: USER    # desktop: the service user is the desktop
                            # user itself (files live in
