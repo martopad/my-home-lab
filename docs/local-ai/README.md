@@ -650,6 +650,8 @@ work against that:
   written finding, so that it writes its findings as visible text, which the historian does get. Folding caused 85% of the
   lost thinking (118 cuts). The same request in `AGENTS.md` did nothing: 0 of 24 replies followed it. The reminder is never
   stored in the session, because DS41 stops answering reminders it finds in its history.
+- `opencode-quirk-guard` (0.2.7, feature `requests`) adds the user's own messages from the folded part word for word right
+  after the summary. The historian often drops instructions that are still open ("then stop"), at every effort level.
 - `opencode_magic_context_keep_reasoning_tokens` (role `opencode`) raises how much thinking survives in the messages that
   are not folded, from the plugin's 10,000 tokens to 30,000 for DS41. That trim caused the other 15%.
 
