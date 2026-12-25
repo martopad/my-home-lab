@@ -118,5 +118,13 @@
 {% endfor %}
   ],
 {% endif %}
+{% if opencode_agents_managed | default(false) | bool %}
+{# Built-in agents only; our roles are the files in agents/ (templates/agents/). #}
+  "agents": {
+    "general": { "disabled": true },
+    "explore": { "model": "{{ opencode_prober_model }}" },
+    "plan": { "permissions": [{ "action": "subagent", "resource": "prober", "effect": "deny" }] }
+  },
+{% endif %}
   "model": "{{ opencode_default_model }}"
 }

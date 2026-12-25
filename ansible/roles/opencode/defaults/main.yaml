@@ -62,3 +62,15 @@ opencode_squad_package: "@gfn-cis/opencode-squad"
 opencode_squad_local_provider: "desktop"
 # variants no roster entry may use: the DS41 "max" tier is never offered to the squad (the filter fails the run)
 opencode_squad_denied_variants: ["max"]
+
+# Our own agent roles for opencode, without a plugin (instead of opencode-squad; the two are not meant to run together):
+#   prober        a subagent that any lead can start: jobs, probes and experiments, with a fixed form for its report
+#   orchestrator  a primary agent, chosen when needed (for example --agent orchestrator): thinks itself, lets prober test
+# Files: templates/agents/, deployed to ~/.config/opencode/agents/. A role has no model of its own and runs on the session's model.
+# prober is the exception: without a model it would run on the lead's, so on the slow DS41 pair when DS41 leads. When this is on,
+# opencode.jsonc also switches off the built-in `general` agent (it runs on the lead's model too), gives `explore` the prober's
+# model and keeps `plan` from starting prober, which may edit files.
+# Test record: local-ai-setup-tests/results/night-20261225 (2026-12-25). prober's report form is tested. The orchestrator ran once with
+# an earlier text and gave prober no job; its rules on what to hand over and when to write the answer changed after that, untested.
+opencode_agents_managed: false
+opencode_prober_model: "{{ opencode_default_model }}#xhigh"

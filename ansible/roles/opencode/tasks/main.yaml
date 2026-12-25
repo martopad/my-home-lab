@@ -46,6 +46,51 @@
     - opencode
     - opencode_squad
 
+# Our own agent roles (gate: opencode_agents_managed). opencode picks up changes in agents/ while it runs, no restart needed.
+- name: Assert that opencode-squad and our own agent roles are not both on
+  ansible.builtin.assert:
+    that: not ((opencode_agents_managed | bool) and (opencode_squad_managed | bool))
+    fail_msg: set opencode_squad_managed or opencode_agents_managed, not both (a lead would see two sets of workers)
+  when: (opencode_managed | default(false)) | bool
+  tags:
+    - config
+    - opencode
+    - opencode_agents
+
+- name: Ensure the opencode agents directory exists
+  file:
+    path: "{{ ansible_user_dir }}/.config/opencode/agents"
+    state: directory
+    mode: '0755'
+  when: (opencode_managed | default(false)) | bool and (opencode_agents_managed | bool)
+  tags:
+    - config
+    - opencode
+    - opencode_agents
+
+- name: Deploy our opencode agent roles
+  template:
+    src: "agents/{{ item }}.md.j2"
+    dest: "{{ ansible_user_dir }}/.config/opencode/agents/{{ item }}.md"
+    mode: '0644'
+  loop: [prober, orchestrator]
+  when: (opencode_managed | default(false)) | bool and (opencode_agents_managed | bool)
+  tags:
+    - config
+    - opencode
+    - opencode_agents
+
+- name: Remove our opencode agent roles when they are switched off
+  file:
+    path: "{{ ansible_user_dir }}/.config/opencode/agents/{{ item }}.md"
+    state: absent
+  loop: [prober, orchestrator]
+  when: (opencode_managed | default(false)) | bool and not (opencode_agents_managed | bool)
+  tags:
+    - config
+    - opencode
+    - opencode_agents
+
 - name: Deploy opencode configuration from template
   template:
     src: opencode.jsonc.j2
@@ -55,6 +100,7 @@
   tags:
     - config
     - opencode
+    - opencode_agents
 
 # opencode-squad files next to opencode.jsonc. squad.json is the roster the plugin reads (it rewrites it only on squad_patch
 # which the lead may call; while the squad is managed the playbook owns it, so an edit made that way is reset on the next run). model_data.json is shared with the
