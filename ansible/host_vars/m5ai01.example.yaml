@@ -168,6 +168,23 @@ strix_ds41_peer_host: "192.0.2.246"
 strix_ds41_peer_user: "prod"
 strix_ds41_peer_ssh_key: "/home/prod/.ssh/id_ed25519_m5ai02"
 
+# Image input (2026-12-20 trial): engine aeed68ca + local patch (role files/ds41-vision-engine.patch, applied by the
+# build script, built into the vision src dir on BOTH boxes), explicit prefill rows on both ranks (the engine refuses
+# auto beside --vision). Rollback: delete these four lines (the launchers fall back to the plain aeed68ca build, still
+# on the box) and re-run the role.
+# 2026-12-23: the vision build plus two speed changes (output head up to 8 rows, read-ahead in split mode). To go
+# back to the vision build, set the next three values to strix-engine-lab-vision, ds41-build-logs-vision and
+# ds41-vision-engine.patch, then re-run the role.
+# 2026-12-23: plus 6-bit dense weights (strix_ds41_overlay). The overlay needs this patch: without it a second, 8-bit
+# copy is loaded, which does not fit. To go back to 8-bit, delete the overlay line on BOTH boxes; this build then runs
+# as the speed build did.
+strix_ds41_engine_src_dir: "/home/prod/strix-engine-lab-u6"
+strix_ds41_build_logs_dir: "/home/prod/ds41-build-logs-u6"
+strix_ds41_engine_patch: "ds41-vision-speed-u6-engine.patch"
+strix_ds41_overlay: "/models/DeepSeek-V4.1-Flash-1214-dense-u6.gguf"
+strix_ds41_prefill_rows: 4096
+strix_ds41_vision_file: "/models/DeepSeek-V4.1-Flash-1214-Vision.gguf"   # rank 0 only; file copied into model_dir by hand
+
 # ds41-guard (loop guard in front of the engine, always-on user unit on this box). default_sampling is applied to
 # requests that carry no temperature / top_p (the engine otherwise decodes greedy).
 ds41_guard_managed: true

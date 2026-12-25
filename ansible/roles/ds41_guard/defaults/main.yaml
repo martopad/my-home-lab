@@ -4,7 +4,7 @@
 # engine. Rollback: point the DS41 entry's proxy back at the engine port.
 ds41_guard_managed: false
 ds41_guard_repo: "https://github.com/martopad/ds41-guard.git"
-ds41_guard_version: "v0.4.12"
+ds41_guard_version: "v0.4.13"
 ds41_guard_src: "{{ lookup('env', 'HOME') }}/.cache/ds41-guard"   # on the controller
 ds41_guard_user: prod
 ds41_guard_dir: /home/{{ ds41_guard_user }}/ds41-guard
