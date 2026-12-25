@@ -562,7 +562,8 @@ Two related wins worth taking at the same time:
 One trap: a file listed in the config's `instructions` array is sent **in addition
 to** `AGENTS.md` (seen in a recorded request of opencode 2.6.7; early V2 versions
 ignored the array). So a rule that stands in both files is in every prompt twice.
-Put rules in `AGENTS.md` and leave `opencode_instructions` empty.
+Put rules in `AGENTS.md` (source: `ansible/roles/opencode/files/global-rules.md`) and
+leave `opencode_instructions` empty.
 
 ### Prefer the community plugins over the hand-rolled ones
 

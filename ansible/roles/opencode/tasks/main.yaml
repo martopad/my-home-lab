@@ -91,6 +91,20 @@
     - opencode
     - opencode_agents
 
+# Global rules for all agents (gate: opencode_global_rules_managed). No restart needed: a new session reads the new text. A session that
+# is already running keeps the old text in its prompt and gets the new one added.
+- name: Deploy the global opencode rules (AGENTS.md)
+  copy:
+    src: global-rules.md
+    dest: "{{ ansible_user_dir }}/.config/opencode/AGENTS.md"
+    mode: '0644'
+    backup: true
+  when: (opencode_managed | default(false)) | bool and (opencode_global_rules_managed | bool)
+  tags:
+    - config
+    - opencode
+    - opencode_agents
+
 - name: Deploy opencode configuration from template
   template:
     src: opencode.jsonc.j2

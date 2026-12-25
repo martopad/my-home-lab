@@ -74,3 +74,9 @@ opencode_squad_denied_variants: ["max"]
 # an earlier text and gave prober no job; its rules on what to hand over and when to write the answer changed after that, untested.
 opencode_agents_managed: false
 opencode_prober_model: "{{ opencode_default_model }}#xhigh"
+
+# Global rules for every opencode agent in every project: files/global-rules.md, deployed to ~/.config/opencode/AGENTS.md. On together
+# with our own roles unless set separately. Replaces an AGENTS.md with other text and keeps that one next to it as a backup; switched
+# off, the file is left alone. The source has another name because opencode would read a file called AGENTS.md in this repo as project
+# rules, on top of the global ones.
+opencode_global_rules_managed: "{{ opencode_agents_managed }}"

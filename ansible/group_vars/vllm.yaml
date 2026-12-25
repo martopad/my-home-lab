@@ -87,8 +87,8 @@ system_base_packages:
 # fallback. The squad's desktop grunt/drill and the magic-context historian follow this value.
 opencode_default_model: "desktop/qwen4-35b-a3b-swift"
 
-# Extra files for the system prompt. ~/.config/opencode/AGENTS.md is loaded without being listed. Do not list a file whose text
-# is in AGENTS.md too: it is sent twice, as tool-use-rules.md was until it was removed on 2026-12-24.
+# Extra files for the system prompt. ~/.config/opencode/AGENTS.md (roles/opencode/files/global-rules.md) is loaded without being
+# listed. Do not list a file whose text is in AGENTS.md too: it is sent twice, as tool-use-rules.md was until it was removed on 2026-12-24.
 opencode_instructions: []
 
 # opencode-squad roster (rendered only where host_vars sets opencode_squad_managed: true). `model` is `provider/model-id`
