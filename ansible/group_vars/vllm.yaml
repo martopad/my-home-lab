@@ -181,16 +181,16 @@ opencode_squad_roster:
 # Per provider: `plan` is the billing line shown to the lead (the local GPUs cost nothing per token); `info` is a routing
 # rule for every model of that provider (hardware, request slots, speed). A bare string would be read as the plan only.
 # Figures: request slots from the serving config (Basalt --max-running on the desktop default model, strix_ds41_slots),
-# speeds measured 2026-12-25 (desktop, muse-glimmer-1.5-30b) and 2026-12-23/24 (m5, docs/local-ai/ds41.md).
+# speeds measured 2026-12-25/26 (desktop, muse-glimmer-1.5-30b) and 2026-12-23/24 (m5, docs/local-ai/ds41.md).
 opencode_squad_provider_notes:
   desktop:
     plan: "local GPU, no per-token cost"
     info: >-
       One RTX 5090 in this desktop (Basalt), a separate machine from m5: desktop and m5 agents really run in
-      parallel. Three requests run at once here (your own counts if you run on this GPU); they share the speed. Long
+      parallel. Four requests run at once here (your own counts if you run on this GPU); they share the speed. Long
       prompts are read one at a time (a 190K-token prompt takes about 37 s), short requests slip in between. Switching
       between sessions is cheap: earlier context is kept and not re-read. Prompt reading about 5,300 tok/s on long
-      prompts; decode about 200 tok/s on prose, 590 on new code, 830 when rewriting a file, about 760 in total for three.
+      prompts; decode about 200 tok/s on prose, 590 on new code, 830 when rewriting a file, about 710 in total for four.
   m5:
     plan: "local GPU, no per-token cost"
     info: >-
@@ -1010,17 +1010,22 @@ target_models:
   # 17.98 GiB, sha256 81e22de281e86879333edc91f5a0b1c9e0bbd98c58f9a6da013921260cab385e). Download:
   #   hf download jesdga/Muse-Glimmer-1.5-Basalt Muse-Glimmer-1.5-30B-NVFP4.basalt \
   #     --revision cc9927ff66a17699b784c3840ca2537e61a841d3
-  # Settings (user decision 2026-12-25): 3 requests at once, 262,144 each.
+  # Settings (user decision 2026-12-26; 3 at first): 4 requests at once, 262,144 each.
   # --kv-pool full allocates all slots' KV at start, so VRAM stays flat and a
   # start that does not fit fails at once (exit 78). --health-loading 503 keeps
   # llama-swap waiting until the model is loaded, not only listening.
-  # Measured on the desktop 5090 (2026-12-25, one run each, temperature 1.0):
-  # load 7 s; process 24,700 MiB (~24.4 GiB at peak, three 200K conversations),
-  # planner said 23.3 GiB without CUDA's own overhead. One request: 200 tok/s
-  # prose, 590 new code, 830 rewriting a file; three at once ~760 tok/s in all.
-  # Prompt read ~5,300 tok/s at 185-250K. Long prompts are read one at a time
-  # (three of ~190K: first output after 40, 73 and 111 s); a short request
-  # during one waited 1.3 s. The model port warns "no api key": it is published
+  # Measured on the desktop 5090 (one run each, temperature 1.0). 2026-12-26,
+  # 4 slots: process 26,660 MiB after load, 26,930 MiB (26.3 GiB) at peak with
+  # four 229K conversations; 3.8 GiB of the card stayed free with the desktop
+  # running. The planner says 25.2 GiB, without CUDA's own overhead. Four at once:
+  # ~710 tok/s in all on short prompts; ~75-125 each on follow-ups to 229K
+  # conversations, first output 0.7 s. A fifth request waits for a free slot.
+  # Long prompts are read one at a time (four of 229K: first output after 50,
+  # 101, 151 and 201 s) and replies in the other slots crawl meanwhile. A prompt
+  # whose last message had changed was read again in full.
+  # 2026-12-25, 3 slots: load 7 s; one request 200 tok/s prose, 590 new code, 830
+  # rewriting a file; prompt read ~5,300 tok/s at 185-250K; a short request during
+  # a long read waited 1.3 s. The model port warns "no api key": it is published
   # on 127.0.0.1 only. Also warns that parked conversations are not page-locked
   # (memlock limit 4 GiB): they stay in ordinary RAM.
   # ---------------------------------------------------------------------------
@@ -1052,7 +1057,7 @@ target_models:
       - "--alias muse-glimmer-1.5-30b"
       - "--host 0.0.0.0"
       - "--port 8000"
-      - "--max-running 3"
+      - "--max-running 4"
       - "--max-context 262144"
       - "--kv int8"
       - "--kv-pool full"

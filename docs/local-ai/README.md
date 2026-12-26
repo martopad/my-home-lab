@@ -626,7 +626,7 @@ summarisation needs little reasoning. The historian's model id must always match
 the main session uses: the desktop models share one exclusive GPU group, so pointing the
 historian at another entry would swap models on every request. On Muse Glimmer (Basalt) the
 `historian` variant is low effort, since its thinking cannot be switched off; it has no request priority (that is an
-SGLang cache-eviction hint), and it runs in one of the three slots beside the main session. The historian follows `opencode_default_model` (`opencode_magic_context_historian_model` and
+SGLang cache-eviction hint), and it runs in one of the four slots beside the main session. The historian follows `opencode_default_model` (`opencode_magic_context_historian_model` and
 `opencode_magic_context_historian_variant` override it), and the role refuses to deploy a variant the model does not have.
 Restart opencode after any catalog change.
 
