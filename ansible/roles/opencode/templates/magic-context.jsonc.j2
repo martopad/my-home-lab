@@ -1,6 +1,10 @@
 {
   "$schema": "https://raw.githubusercontent.com/cortexkit/magic-context/master/assets/magic-context.schema.json",
   "enabled": true,
+{% if opencode_magic_context_execute_threshold_percentage %}
+  // Percent of the usable window at which old history is folded, per model; the plugin's default is 65.
+  "execute_threshold_percentage": {{ opencode_magic_context_execute_threshold_percentage | to_json }},
+{% endif %}
 {% if opencode_magic_context_keep_reasoning_tokens %}
   // Earlier thinking kept when the prompt is rebuilt, in tokens per model; the plugin's default is 10,000.
   "keep_reasoning_tokens": {{ opencode_magic_context_keep_reasoning_tokens | to_json }},
@@ -12,7 +16,7 @@
     // model, fallback_models and variant.
     "opencode": {
       // The historian runs on the default model with the "{{ opencode_magic_context_historian_variant }}" variant
-      // (no thinking, or the lowest effort where it cannot be switched off; on the SGLang entries also request priority -1 so SGLang,
+      // (no thinking on most models, xhigh effort on Muse Glimmer; on the SGLang entries also request priority -1 so SGLang,
       // with --radix-eviction-policy priority, evicts the historian's prompts
       // before the main session's cached prefix; llama.cpp has no such hint).
       // Must always be the same model the main session uses (shared exclusive

@@ -27,14 +27,13 @@ opencode_pod_version: "v0.1.0"
 
 # opencode-magic-context (the @cortexkit/opencode-magic-context plugin, listed in opencode_plugins): its config file
 # ~/.config/cortexkit/magic-context.jsonc is deployed with the role. The historian (the background summariser) runs on
-# the DEFAULT model with a no-thinking variant: it has to be the same model the main session uses, because the models
-# share one exclusive GPU group and a different id would swap models on every request.
+# the DEFAULT model with that model's own historian variant: it has to be the same model the main session uses, because
+# the models share one exclusive GPU group and a different id would swap models on every request.
 opencode_magic_context_managed: true
 opencode_magic_context_historian_model: "{{ opencode_default_model }}"
-# a variant of that model in the opencode catalog (opencode_variants): no thinking (Muse Glimmer cannot switch it off: low
-# effort); on the SGLang entries also request
-# priority -1 so the SGLang prefix cache evicts the historian's one-off prompts before the main session's prefix (the
-# llama.cpp entries have no such hint, their historian variant is plain no-thinking)
+# a variant of that model in the opencode catalog (opencode_variants): no thinking (Muse Glimmer: xhigh effort); on the
+# SGLang entries also request priority -1 so the SGLang prefix cache evicts the historian's one-off prompts before the
+# main session's prefix (the llama.cpp entries have no such hint, their historian variant is plain no-thinking)
 opencode_magic_context_historian_variant: "historian"
 # How much of a model's earlier thinking (tokens, newest first) survives when magic-context rebuilds the prompt, by model
 # ("provider/model", "provider/*" or "default"). Models not listed keep the plugin's fixed 10,000. DS41 keeps its
@@ -43,6 +42,12 @@ opencode_magic_context_historian_variant: "historian"
 # messages that are folded into a summary: the "findings" reminder of opencode-quirk-guard is for that.
 opencode_magic_context_keep_reasoning_tokens:
   m5/deepseek-v4.1-flash-tp2: 30000
+# When magic-context folds old history into a summary: percent of the usable window (window minus output), by model
+# ("default" is required, 20 to 90). DS41 later than the plugin's 65: every fold makes it read its prompt again (1 to 2
+# minutes) and drops thinking. 85% = about 250,000 tokens; all orchestrator tests since 2026-12-25 ran with it.
+opencode_magic_context_execute_threshold_percentage:
+  default: 65
+  m5/deepseek-v4.1-flash-tp2: 85
 
 # Hide every provider except "desktop" and the vllm_endpoints providers: renders `policies` (provider.use deny *,
 # then allow each of ours) into opencode.jsonc, which removes opencode's own hosted models from the catalog and the
@@ -64,17 +69,21 @@ opencode_squad_local_provider: "desktop"
 # variants no roster entry may use: the DS41 "max" tier is never offered to the squad (the filter fails the run)
 opencode_squad_denied_variants: ["max"]
 
-# Our own agent roles for opencode, without a plugin (instead of opencode-squad; the two are not meant to run together):
-#   prober        a subagent that any lead can start: jobs, probes and experiments, with a fixed form for its report
-#   orchestrator  a primary agent, chosen when needed (for example --agent orchestrator): thinks itself, lets prober test
-# Files: templates/agents/, deployed to ~/.config/opencode/agents/. A role has no model of its own and runs on the session's model.
-# prober is the exception: without a model it would run on the lead's, so on the slow DS41 pair when DS41 leads. When this is on,
-# opencode.jsonc also switches off the built-in `general` agent (it runs on the lead's model too), gives `explore` the prober's
-# model and keeps `plan` from starting prober, which may edit files.
-# Test record: local-ai-setup-tests/results/night-20261225 (2026-12-25). prober's report form is tested. The orchestrator ran once with
-# an earlier text and gave prober no job; its rules on what to hand over and when to write the answer changed after that, untested.
+# Our own agent roles for opencode (instead of opencode-squad; the two are not meant to run together):
+#   orchestrator       a primary agent, chosen when needed (Shift+Tab, or --agent orchestrator): breaks a task into pieces, sends up to
+#                      three jobs at once, decides and delivers itself. It has no shell, so everything that has to run is a job.
+#   fast-grunt-worker  a subagent that any lead can start: jobs, tests and experiments, with a fixed form for its report
+#   reviewer           checks a worker's report; started by the plugin below, hidden from the list of agents
+# and the plugin files/auto-review.js (deployed to ~/.config/opencode/plugins/): every report of fast-grunt-worker, in every role, is
+# reviewed before the lead sees it, and a worker tries the change that the orchestrator's answer recommends. Its helpers run unattended
+# (--auto) and keep their sessions and the log reviews.jsonl in ~/.local/share/auto-review/.
+# Files: templates/agents/, deployed to ~/.config/opencode/agents/. orchestrator has no model of its own and runs on the session's model.
+# The other two do: without one they would run on the lead's, so on the slow DS41 pair when DS41 leads. When this is on, opencode.jsonc
+# also switches off the built-in `general` agent (it runs on the lead's model too), gives `explore` the worker's model and keeps `plan`
+# from starting fast-grunt-worker, which may edit files.
+# Test record: local-ai-setup-tests/results/daily-20261226 and results/night-20261227.
 opencode_agents_managed: false
-opencode_prober_model: "{{ opencode_default_model }}#xhigh"
+opencode_worker_model: "{{ opencode_default_model }}#xhigh"   # fast-grunt-worker, reviewer and explore
 
 # Global rules for every opencode agent in every project: files/global-rules.md, deployed to ~/.config/opencode/AGENTS.md. On together
 # with our own roles unless set separately. Replaces an AGENTS.md with other text and keeps that one next to it as a backup; switched

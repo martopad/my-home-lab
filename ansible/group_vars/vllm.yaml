@@ -84,7 +84,7 @@ system_base_packages:
 
 # Default since 2026-12-25 (user decision): Muse Glimmer 1.5 30B on Basalt. Before it, Swift Qwen4 35B-A3B on
 # llama.cpp (2026-12-17 to 2026-12-25), which stays in the catalog as a fallback, as does
-# "desktop/qwen3.8-27b-swift-text". The magic-context historian, prober/explore (and the squad's desktop grunt/drill,
+# "desktop/qwen3.8-27b-swift-text". The magic-context historian, fast-grunt-worker/reviewer/explore (and the squad's desktop grunt/drill,
 # when that is on) follow this value.
 opencode_default_model: "desktop/muse-glimmer-1.5-30b"
 
@@ -1087,13 +1087,13 @@ target_models:
         supported: true
         toggle: false
         effort: [low, medium, high, xhigh]
-    # Sampling comes from the model file. Thinking cannot be switched off (none = low), so the historian variant
-    # (magic-context runs it on the default model) is low effort.
+    # Sampling comes from the model file. Thinking cannot be switched off (none = low). The historian variant
+    # (magic-context runs it on the default model) is xhigh since 2026-12-25: its summaries lost parts of the user's task.
     opencode_variants:
       - id: historian
         body:
           chat_template_kwargs:
-            reasoning_effort: low
+            reasoning_effort: xhigh
       - id: low
         body:
           chat_template_kwargs:

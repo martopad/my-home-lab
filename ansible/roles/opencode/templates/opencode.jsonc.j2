@@ -122,8 +122,8 @@
 {# Built-in agents only; our roles are the files in agents/ (templates/agents/). #}
   "agents": {
     "general": { "disabled": true },
-    "explore": { "model": "{{ opencode_prober_model }}" },
-    "plan": { "permissions": [{ "action": "subagent", "resource": "prober", "effect": "deny" }] }
+    "explore": { "model": "{{ opencode_worker_model }}" },
+    "plan": { "permissions": [{ "action": "subagent", "resource": "fast-grunt-worker", "effect": "deny" }] }
   },
 {% endif %}
   "model": "{{ opencode_default_model }}"

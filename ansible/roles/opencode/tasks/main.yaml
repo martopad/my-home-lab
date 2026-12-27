@@ -73,8 +73,54 @@
     src: "agents/{{ item }}.md.j2"
     dest: "{{ ansible_user_dir }}/.config/opencode/agents/{{ item }}.md"
     mode: '0644'
-  loop: [prober, orchestrator]
+  loop: [orchestrator, fast-grunt-worker, reviewer]
   when: (opencode_managed | default(false)) | bool and (opencode_agents_managed | bool)
+  tags:
+    - config
+    - opencode
+    - opencode_agents
+
+# fast-grunt-worker's name until 2026-12-27
+- name: Remove the old prober role
+  file:
+    path: "{{ ansible_user_dir }}/.config/opencode/agents/prober.md"
+    state: absent
+  when: (opencode_managed | default(false)) | bool
+  tags:
+    - config
+    - opencode
+    - opencode_agents
+
+- name: Ensure the opencode plugin directory exists (auto-review)
+  file:
+    path: "{{ ansible_user_dir }}/.config/opencode/plugins"
+    state: directory
+    mode: '0755'
+  when: (opencode_managed | default(false)) | bool and (opencode_agents_managed | bool)
+  tags:
+    - config
+    - opencode
+    - opencode_agents
+
+# reviews the reports of fast-grunt-worker. The model named in the file is replaced by opencode_worker_model.
+- name: Install the auto-review plugin
+  copy:
+    content: "{{ lookup('file', 'auto-review.js') | replace('desktop/muse-glimmer-1.5-30b#xhigh', opencode_worker_model) }}\n"
+    dest: "{{ ansible_user_dir }}/.config/opencode/plugins/auto-review.js"
+    mode: '0644'
+  when: (opencode_managed | default(false)) | bool and (opencode_agents_managed | bool)
+  notify: Restart the opencode background service
+  tags:
+    - config
+    - opencode
+    - opencode_agents
+
+- name: Remove the auto-review plugin when our roles are switched off
+  file:
+    path: "{{ ansible_user_dir }}/.config/opencode/plugins/auto-review.js"
+    state: absent
+  when: (opencode_managed | default(false)) | bool and not (opencode_agents_managed | bool)
+  notify: Restart the opencode background service
   tags:
     - config
     - opencode
@@ -84,7 +130,7 @@
   file:
     path: "{{ ansible_user_dir }}/.config/opencode/agents/{{ item }}.md"
     state: absent
-  loop: [prober, orchestrator]
+  loop: [orchestrator, fast-grunt-worker, reviewer]
   when: (opencode_managed | default(false)) | bool and not (opencode_agents_managed | bool)
   tags:
     - config

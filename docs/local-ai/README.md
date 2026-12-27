@@ -521,32 +521,20 @@ costs room for new work, so move it in step with the trigger.
 
 ## Enforcing token discipline
 
-Files in `opencode/` — copy to your project's `.opencode/`, or to
-`~/.config/opencode/` to apply everywhere.
-
 Two layers, and the difference in reliability is the whole point:
 
-- `opencode/plugin/context-budget.ts` — **mechanical**. Truncates oversized tool
-  output, rejects unscoped reads of large files, and rejects re-reads of files
-  already in context. Cannot be ignored, and costs no context.
-- `opencode/AGENTS.md` — **advisory**, for what hooks cannot express. Kept
-  deliberately short: it sits in the system prompt on every request and
-  compaction never reclaims it.
+- **Plugins: mechanical.** They act on every request, whatever the model does. In use here: Magic Context, which
+  folds old history (see "Running the historian" below), and `opencode-quirk-guard`, which repairs known model
+  quirks. The role `opencode` sets up both. A third one, `auto-review` (`roles/opencode/files/auto-review.js`), has every
+  report of the subagent `fast-grunt-worker` checked by a second agent before the lead model reads it, and has a worker
+  try the change that the `orchestrator` role recommends. The three roles are described in the role's `defaults/main.yaml`.
+- **`AGENTS.md`: advisory**, for what plugins cannot express. The role deploys
+  `ansible/roles/opencode/files/global-rules.md` to `~/.config/opencode/AGENTS.md`, where it applies to every
+  project. Kept deliberately short: it sits in the system prompt on every request and compaction never
+  reclaims it.
 
 Prompt instructions alone do not hold. A 30B local model drifts from "grep before
 reading" once a task gets complicated, which is exactly when context is scarcest.
-
-Three implementation notes that are easy to get wrong:
-
-- The plugin enforces by **throwing**, not by rewriting `output.args`. Argument
-  mutation in `tool.execute.before` has a known bug where the tool still runs with
-  the original arguments, so a rewrite can silently no-op. A thrown error reliably
-  reaches the model as the tool result and doubles as a teaching signal.
-- The re-read block compares **mtime**, so edit-then-verify loops still work: after
-  an edit the file is newer and re-reading is allowed. A naive "read once" rule
-  would break verification.
-- `tool.execute.after` fires *before* output assembly for **MCP** tools, so
-  truncation is a no-op there. Native tools (`read`, `grep`, `bash`) are fine.
 
 Two related wins worth taking at the same time:
 
@@ -562,14 +550,12 @@ Two related wins worth taking at the same time:
 One trap: a file listed in the config's `instructions` array is sent **in addition
 to** `AGENTS.md` (seen in a recorded request of opencode 2.6.7; early V2 versions
 ignored the array). So a rule that stands in both files is in every prompt twice.
-Put rules in `AGENTS.md` (source: `ansible/roles/opencode/files/global-rules.md`) and
-leave `opencode_instructions` empty.
+Put rules in `AGENTS.md` and leave `opencode_instructions` empty.
 
-### Prefer the community plugins over the hand-rolled ones
+### Community plugins
 
-The two plugins in `opencode/plugin/` were written before surveying what exists.
-They work, but the ecosystem versions are better and should be installed first.
-See [awesome-opencode](https://github.com/awesome-opencode/awesome-opencode).
+None of the four below is installed here; folding the history is Magic Context's job. The reductions are the authors'
+own claims. More: [awesome-opencode](https://github.com/awesome-opencode/awesome-opencode).
 
 | Plugin | What it does | Claimed reduction |
 |---|---|---|
@@ -578,14 +564,8 @@ See [awesome-opencode](https://github.com/awesome-opencode/awesome-opencode).
 | [opencode-snip](https://github.com/awesome-opencode/awesome-opencode) | Shell proxy that filters output per tool — knows `git`, `cargo`, `npm`, `docker`, `go` | 60-90% bash-heavy |
 | OpenSlimedit | Shortens built-in tool *descriptions* and compacts read output; attacks the fixed uncompactable schema tax | 11-45% every call |
 
-ACP supersedes the re-read logic in `context-budget.ts` and does it better: it
-replaces the stale copy rather than throwing an error, so there is no failed
-round-trip and the newest read simply wins. opencode-snip supersedes the
-truncation, since per-tool semantic filtering beats a blind character cap —
-it keeps errors and summary lines rather than an arbitrary head and tail.
-
-`compaction-structured.ts` still has a place; none of the above replace the
-compaction *prompt*.
+`opencode-agent-context-pruning` replaces the stale copy when a file is read again, so the newest read simply wins.
+`opencode-snip` filters per tool instead of cutting at a fixed length, so errors and summary lines survive.
 
 **Magic Context runs a background "historian"** that compresses history while the
 main agent works. `historian.opencode.model` takes any `provider/model-id`; here it
@@ -654,6 +634,8 @@ work against that:
   after the summary. The historian often drops instructions that are still open ("then stop"), at every effort level.
 - `opencode_magic_context_keep_reasoning_tokens` (role `opencode`) raises how much thinking survives in the messages that
   are not folded, from the plugin's 10,000 tokens to 30,000 for DS41. That trim caused the other 15%.
+- `opencode_magic_context_execute_threshold_percentage` (role `opencode`) folds DS41's history at 85% of the usable window
+  (about 250,000 tokens) instead of the plugin's 65% (about 192,000), so there are fewer folds. Other models keep 65%.
 
 Things that still apply:
 
