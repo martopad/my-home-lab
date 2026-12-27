@@ -34,6 +34,8 @@ playbook stops at start-up with a hint if it was run without one. `docs/local-ai
 The experimental branches (pushed to this repository) are not maintained to the same standard. They are rebased onto
 `main` as it stands and add their model on top of it.
 
+The USB4 links between the two boxes can come up at half speed after a power-off: `docs/local-ai/usb4-link-speed.md`.
+
 Companion repositories (each with its own tests and releases): `opencode-quirk-guard` (an opencode plugin with
 workarounds for Qwen), `ds41-guard` (the DS41 loop guard) and `opencode-pod` (the rootless podman sandbox for
 unattended opencode runs). The ansible roles fetch them at pinned tags.

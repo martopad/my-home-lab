@@ -8,6 +8,9 @@
 >
 > The `usb4_rdma` role (DKMS module, ibverbs provider, `tbv0` RoCE dummy) was removed from `main` on
 > 2026-12-06; its last version is in the history at `0d46fde`. References to it below are historical.
+>
+> **Link speed: corrected 2026-12-27.** This document used to say that 20 or 40 Gb/s depends on which way round the
+> cable is plugged in. It does not: the same way round gives both. See [usb4-link-speed.md](usb4-link-speed.md) for what is known now.
 
 Status (historical): LIVE from 2026-11-10 to 2026-11-18. This document is the operational record of
 the pooling experiment: what was built, what it measures, how to run/verify/
@@ -20,8 +23,8 @@ roll back, and what the repo now owns.
  kernel 7.3.3-gentoo-dist          kernel 6.18.62-gentoo-dist-bin
  rank0: HTTP :8000, bootstrap      rank1: worker only (no HTTP)
    18515, control 18516            dials rank0 bootstrap over LAN
-      |  USB4 link: 20.0 Gb/s × 2 lanes = 40 G class (flipped-cable       |
-       |  orientation; 19.4 Gbit/s usable via native_write_striping)   |
+      |  USB4 link: 20.0 Gb/s × 2 lanes = 40 G class                  |
+      |  (19.4 Gbit/s usable via native_write_striping)               |
       +---- usb4_rdma5/6 rails (RoCEv2, MTU 4096) ----+
       tbv0 dummy 198.51.100.1            tbv0 dummy 198.51.100.2
 ```
@@ -35,12 +38,10 @@ roll back, and what the repo now owns.
 - One 1 m "TB5 80G" USB4 cable (superseded the original TB3 eGPU
   cable; the very first 240 W USB2 charging cable *cannot* train a
   USB4 link at all — a plain USB2 cable is electrically silent on
-  the routers). Link rate is orientation-dependent: with the m5ai02
-  end flipped 180° the link trains 20.0 Gb/s × 2 = 40 G class
-  (stable across hot retrains and cold boots); unflipped it settles
-  at 10 Gb/s × 2 = 20 G. HAZARD: re-plugging unmarked silently drops
-  to 20 G — the m5ai02 end should carry a tape mark so it is always
-  re-seated flipped.
+  the routers). The link trains at 20.0 Gb/s × 2 = 40 G class or at
+  10 Gb/s × 2 = 20 G. Which one is decided anew at every connection,
+  not by the plug's orientation (flipping the plug was also a reseat);
+  see [usb4-link-speed.md](usb4-link-speed.md).
 - Model: `Qwen3.8-Flash-Next` UD-Q4_K_XL (4-shard GGUF + MTP Q8 draft
   + vision proj, 108 GB on each box at `/home/prod/models/flash-next`),
   served by the gufo-tp2 container image with 2-rank tensor parallel.
@@ -48,20 +49,24 @@ roll back, and what the repo now owns.
 
 ### BIOS state (both boxes, 2026-11-11)
 
-Three USB4-related settings, kept in their current values:
+**Out of date.** On 2026-12-27 both boxes were found with these three
+settings at their defaults (pre-CM Auto, UCSI Disabled, Rebalance
+Disabled); when they changed back is unknown. Only pre-CM was set to
+Disabled again. Current values and what each one does:
+[usb4-link-speed.md](usb4-link-speed.md). As noted on 2026-11-11:
 
 - **USB4 pre-CM Enable → Disabled** (CBS > FCH Common Options > USB4
   Configuration Options) — keeps the BIOS Pre-OS Connection Manager
   from initializing the USB4 router before Linux takes over.
 - **UCSI Support → Enabled** (Advanced > USB/Thunderbolt
-  Configurations) — the OS drives PD/Alt-Mode via ucsi_acpi.
+  Configurations) — meant to let the OS drive PD/Alt-Mode via
+  ucsi_acpi. It does nothing on this BIOS (tested 2026-12-27).
 - **Reconfig Rebalance Resources by OS → Enabled** (same section) —
   the OS reallocates PCIe resources on USB4 hot-plug.
 
 Side effect: the back USB4 ports now hot-train on cable plug
-(previously cold-boot-only). Link *rate* is NOT set by these
-settings — 40 G vs 20 G is the cable orientation (see the cable
-bullet above).
+(previously cold-boot-only). None of these settings guarantees the
+link *rate* (see the cable bullet above).
 
 Hidden advanced menu (BeyondMax BIOS): Del → **Alt+F5** → save &
 exit → reboot → Del again. The Advanced settings (incl. the
@@ -242,12 +247,9 @@ them). Q8 weights are the expected remedy for the verbose loop.
   `nohup` is debug-adequate; the unit survives box reboots better)
 - Q8 weights (~2× the weight footprint; check the 117.2 GiB GTT
   budget before the sync)
-- Second cable for the big-model path (large-model class). The 1 m "TB5 80G" cable trains the full 40 Gbps (20.0 Gb/s
-  × 2) but ONLY in a specific orientation (the m5ai02 end flipped
-  180°); unflipped it settles at 20 G. 40 G is confirmed stable
-  across cold boots in that orientation. CAUTION: an unmarked
-  unplugged/replugged cable silently drops to 20 G — mark the m5ai02
-  end (tape) so it is always re-seated flipped. Performance note:
+- Second cable for the big-model path (large-model class). The 1 m "TB5 80G" cable can train the full 40 Gbps (20.0 Gb/s
+  × 2), but a reseat or a power-off can bring it back at 20 G
+  ([usb4-link-speed.md](usb4-link-speed.md)). Performance note:
   gufo's single-QP RDMA path caps at ~19.5 Gbit/s regardless of link
   speed (8.9 unstripped → 18.6 @20G → 19.4 @40G striped), so 20 G
   vs 40 G is performance-identical for the current TP2 deployment
