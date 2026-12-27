@@ -4,7 +4,8 @@ all:
   vars:
     # LAN addresses the host firewall (role firewall, docs/firewall.md in my-home-lab) keys its rules on.
     # Every address here is a DHCP reservation on the router (routeros_dhcp_leases in host_vars/hap.yaml): change both together.
-    lab_desktop_ips: [192.0.2.185]
+    # First the wired NIC, second the Wi-Fi one (host_vars/hap.yaml names them in DNS by this order).
+    lab_desktop_ips: [192.0.2.185, 192.0.2.40]
     lab_nas_ip: 192.0.2.156
   children:
     vllm:

@@ -16,6 +16,7 @@ routeros_api_ca_path: /home/USER/.config/lan-ca.crt
 # The phone has MAC randomization off for the home Wi-Fi, so its real MAC is the one that connects.
 routeros_dhcp_leases:
   - { mac-address: "aa:bb:cc:dd:ee:ff", address: 192.0.2.185, comment: desktop }
+  - { mac-address: "aa:bb:cc:dd:ee:ff", address: 192.0.2.40, comment: desktop Wi-Fi }
   - { mac-address: "aa:bb:cc:dd:ee:ff", address: 192.0.2.156, comment: un100d03 (NAS) }
   - { mac-address: "aa:bb:cc:dd:ee:ff", address: 192.0.2.52, comment: m5ai01 }
   - { mac-address: "aa:bb:cc:dd:ee:ff", address: 192.0.2.246, comment: m5ai02 }
@@ -28,7 +29,9 @@ routeros_dhcp_leases:
 routeros_lan_network: 192.0.2.0/24
 routeros_dns_domain: lan
 routeros_dns_records:
-  - { name: desktop, address: "{{ lab_desktop_ips[0] }}" }
+  # desktop.lan is the Wi-Fi address (it works with or without the cable); desktop-wired.lan is the wired NIC.
+  - { name: desktop, address: "{{ lab_desktop_ips[1] }}" }
+  - { name: desktop-wired, address: "{{ lab_desktop_ips[0] }}" }
   - { name: un100d03, address: "{{ lab_nas_ip }}" }
   - { name: m5ai01, address: "{{ hostvars['m5ai01'].ansible_host }}" }
   - { name: m5ai02, address: "{{ hostvars['m5ai02'].ansible_host }}" }
@@ -36,8 +39,8 @@ routeros_dns_records:
 # Port forwards from the internet. qBittorrent's listening port (Session\Port; the desktop's firewall opens the same
 # port in host_vars/desktop.yaml): peers connect in over TCP and UDP (uTP, DHT).
 routeros_port_forwards:
-  - { name: qbittorrent-tcp, proto: tcp, port: 36896, to: 192.0.2.185 }
-  - { name: qbittorrent-udp, proto: udp, port: 36896, to: 192.0.2.185 }
+  - { name: qbittorrent-tcp, proto: tcp, port: 36896, to: 192.0.2.40 }
+  - { name: qbittorrent-udp, proto: udp, port: 36896, to: 192.0.2.40 }
 
 # Main Wi-Fi name (both radios). Its passphrase is set by hand on the router and not managed.
 routeros_wifi_ssid: example-ssid
