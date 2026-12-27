@@ -14,7 +14,9 @@
 #     /usr/local/sbin/usb4stream-describe    upstream tools/lab/usb4stream_describe.py, renamed.
 #     15-experiment-734.conf drop-in         EXPERIMENT A (2026-11-13): run the stream layer on any kernel, i.e.
 #                                            also on the distro 7.3.4 kernel. Opt-in (strix_usb4stream_any_kernel).
-# The two scripts carry SPDX GPL-2.0-only headers (upstream's license); keep them intact.
+#     /usr/local/sbin/usb4-link-check        fails usb4-link-check.service when a link runs below full speed, at boot and
+#     + its unit and udev rule               on every connect/disconnect (docs/local-ai/usb4-link-speed.md). Ours, not upstream's.
+# The two upstream scripts carry SPDX GPL-2.0-only headers (upstream's license); keep them intact.
 
 strix_usb4stream_managed: false
 
@@ -37,3 +39,12 @@ strix_usb4stream_lab_kernel_pattern: "strix-gpu-bosgame-"
 
 # Where the layer is published once the unit has run.
 strix_usb4stream_layout: /run/usb4stream-layout.json
+
+# usb4-link-check: how many links the boxes share, the full speed of one (Gb/s, both lanes), how long to wait for all
+# of them after a boot or a reseat (s), and what the port of each USB4 controller is called in the messages.
+strix_usb4stream_links: 2
+strix_usb4stream_link_min_gbps: 40
+strix_usb4stream_link_wait: 90
+strix_usb4stream_port_names:
+  "0000:c7:00.5": front
+  "0000:c7:00.6": back

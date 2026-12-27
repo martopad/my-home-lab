@@ -1,0 +1,3 @@
+# Re-check the link speed when the other box connects, disconnects or its link changes (cable reseat, peer reboot).
+# restart (not start): a start request would merge into a check that is already waiting.
+ACTION=="add|remove|change", SUBSYSTEM=="thunderbolt", ENV{DEVTYPE}=="thunderbolt_xdomain", RUN+="/usr/bin/systemctl --no-block restart usb4-link-check.service"

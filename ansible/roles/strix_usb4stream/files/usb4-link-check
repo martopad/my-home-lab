@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Fail when a USB4 link to the other box runs below its full speed.
+
+The links come up at 20 instead of 40 Gb/s after most power-offs, and nothing
+else reports it (docs/local-ai/usb4-link-speed.md). Run by
+usb4-link-check.service at boot and after every USB4 connect or disconnect, so
+a slow link shows up in `systemctl --failed` and clears after a good reseat.
+
+Reads only the speed and lane count the kernel already holds in sysfs. Do NOT
+extend it to the port registers in debugfs: polling those while a link came up
+cost it a lane, or the whole link (seen 2026-12-27).
+
+Exit status: 0 = every link is at full speed, or there is no link at all (the
+other box is off); 1 = a link is slow, or only some of the links are up.
+"""
+import argparse
+from pathlib import Path
+import re
+import sys
+import time
+
+SPEED = re.compile(r'^(\d+(?:\.\d+)?) Gb/s$')      # per lane
+PCI = re.compile(r'^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$')
+
+
+def read(path):
+    try:
+        return path.read_text().strip()
+    except OSError:                                # gone meanwhile (unplugged)
+        return ''
+
+
+def direction(device, which):
+    """(Gb/s per lane, lanes), or None when the kernel does not report it."""
+    speed, lanes = SPEED.match(read(device / f'{which}_speed')), read(device / f'{which}_lanes')
+    return (float(speed.group(1)), int(lanes)) if speed and lanes.isdigit() else None
+
+
+def find_links(sysfs, names):
+    """{name: (peer, slowest direction or None)} for every link to another host."""
+    links = {}
+    for device in sorted((sysfs / 'bus/thunderbolt/devices').glob('*')):
+        if 'DEVTYPE=thunderbolt_xdomain' not in read(device / 'uevent').splitlines():
+            continue
+        pci = [p for p in device.resolve().parts if PCI.match(p)]
+        name = names.get(pci[-1] if pci else '', '')
+        both = [direction(device, which) for which in ('rx', 'tx')]
+        slowest = None if None in both else min(both, key=lambda d: d[0] * d[1])
+        links[f'{name} ({device.name})' if name else device.name] = (
+            read(device / 'device_name') or 'unknown host', slowest)
+    return links
+
+
+def wait_for_links(sysfs, names, expected, wait, settle):
+    """The links once all are up and unchanged for `settle` s, else whatever is there after `wait` s."""
+    deadline = time.monotonic() + wait
+    last, since = None, time.monotonic()
+    while True:
+        links, now = find_links(sysfs, names), time.monotonic()
+        if links != last:
+            last, since = links, now
+        if (len(links) >= expected and now - since >= settle) or now >= deadline:
+            return links
+        time.sleep(min(1.0, max(settle, 0.01)))
+
+
+def verdict(links, expected, min_gbps):
+    """(ok, lines to print)"""
+    if not links:
+        return True, ['no USB4 link: the other box is off, or no cable is connected']
+    ok, lines = True, []
+    for name, (peer, slowest) in links.items():
+        if slowest is None:
+            ok = False
+            lines.append(f'BAD   {name} to {peer}: speed unknown')
+            continue
+        speed, lanes = slowest
+        good = speed * lanes >= min_gbps
+        ok = ok and good
+        lines.append(f'{"ok   " if good else "SLOW "} {name} to {peer}: {speed * lanes:g} Gb/s '
+                     f'({lanes} x {speed:g})' + ('' if good else f', expected {min_gbps:g}'))
+    if len(links) < expected:
+        ok = False
+        lines.append(f'BAD   only {len(links)} of {expected} links are up')
+    if not ok:
+        lines.append('Reseat only the bad cable with both boxes running: ~3 s out, push it fully in, wait 15 s. '
+                     'It can take several tries. See docs/local-ai/usb4-link-speed.md in my-home-lab.')
+    return ok, lines
+
+
+def port_name(text):
+    pci, sep, name = text.partition('=')
+    if not (sep and name and PCI.match(pci)):
+        raise argparse.ArgumentTypeError(f'{text!r} is not PCI_ADDRESS=NAME')
+    return pci, name
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('--links', type=int, default=2, help='links expected between the boxes (default 2)')
+    parser.add_argument('--min-gbps', type=float, default=40.0, help='full speed of one link (default 40)')
+    parser.add_argument('--wait', type=float, default=0, help='seconds to wait for all links (default 0)')
+    parser.add_argument('--settle', type=float, default=5, help='seconds the links must stay unchanged (default 5)')
+    parser.add_argument('--port', type=port_name, action='append', default=[], metavar='PCI=NAME',
+                        help='name of a controller\'s port, e.g. 0000:c7:00.5=front')
+    parser.add_argument('--sysfs', type=Path, default=Path('/sys'), help=argparse.SUPPRESS)
+    args = parser.parse_args(argv)
+    links = wait_for_links(args.sysfs, dict(args.port), args.links, args.wait, args.settle)
+    ok, lines = verdict(links, args.links, args.min_gbps)
+    print('\n'.join(lines), flush=True)
+    return 0 if ok else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

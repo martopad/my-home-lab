@@ -1,7 +1,7 @@
 ---
 # USB4 STREAM layer (root-gated). See defaults/main.yaml for who owns what.
 # Order: deploy the two scripts + the opt-in drop-in -> verify the package-owned files -> unit enabled ->
-# functional gate (the unit ran on this kernel and published the layout).
+# functional gate (the unit ran on this kernel and published the layout) -> the link speed check.
 # The unit is deliberately never restarted from here: re-running setup-usb4stream-lab rewrites stream settings
 # and can disturb a running pair session. A change to a script or drop-in takes effect at the next boot/restart.
 
@@ -79,11 +79,21 @@
     - (ansible_user | default('prod')) == 'root'
     - (strix_usb4stream_managed | default(false)) | bool
 
+- name: Read the running kernel release
+  # Asked directly: with --tags strix_usb4stream the play gathers no facts, so ansible_kernel is not there.
+  ansible.builtin.command: uname -r
+  register: strix_usb4stream_kernel
+  check_mode: false    # read-only
+  changed_when: false
+  when:
+    - (ansible_user | default('prod')) == 'root'
+    - (strix_usb4stream_managed | default(false)) | bool
+
 - name: Is the unit expected to have run on this kernel
   # On a lab kernel the packaged condition holds; elsewhere only with the any-kernel drop-in.
   ansible.builtin.set_fact:
     strix_usb4stream_expect_active: >-
-      {{ (ansible_kernel is search(strix_usb4stream_lab_kernel_pattern))
+      {{ (strix_usb4stream_kernel.stdout is search(strix_usb4stream_lab_kernel_pattern))
          or (strix_usb4stream_any_kernel | default(false)) | bool }}
   when:
     - (ansible_user | default('prod')) == 'root'
@@ -114,9 +124,79 @@
       - "'active=active' in strix_usb4stream_state.stdout"
       - "'layout=ok' in strix_usb4stream_state.stdout"
       - "'streams=4' in strix_usb4stream_state.stdout"
-    fail_msg: "usb4stream layer not healthy on {{ ansible_kernel }}: {{ strix_usb4stream_state.stdout | trim }}"
-    success_msg: "usb4stream layer up on {{ ansible_kernel }}: {{ strix_usb4stream_state.stdout | trim | replace('\n', ' ') }}"
+    fail_msg: "usb4stream layer not healthy on {{ strix_usb4stream_kernel.stdout }}: {{ strix_usb4stream_state.stdout | trim }}"
+    success_msg: "usb4stream layer up on {{ strix_usb4stream_kernel.stdout }}: {{ strix_usb4stream_state.stdout | trim | replace('\n', ' ') }}"
   when:
     - (ansible_user | default('prod')) == 'root'
     - (strix_usb4stream_managed | default(false)) | bool
     - strix_usb4stream_expect_active | bool
+
+# ---------------------------------------------------------------- link speed check
+- name: Deploy the link speed check
+  ansible.builtin.copy:
+    src: usb4-link-check
+    dest: /usr/local/sbin/usb4-link-check
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Run the link check again (usb4stream)
+  when:
+    - (ansible_user | default('prod')) == 'root'
+    - (strix_usb4stream_managed | default(false)) | bool
+
+- name: Deploy the link speed check's unit
+  ansible.builtin.template:
+    src: usb4-link-check.service.j2
+    dest: /etc/systemd/system/usb4-link-check.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd units (usb4stream)
+    - Run the link check again (usb4stream)
+  when:
+    - (ansible_user | default('prod')) == 'root'
+    - (strix_usb4stream_managed | default(false)) | bool
+
+- name: Re-check the links on every USB4 connect and disconnect
+  ansible.builtin.copy:
+    src: 91-usb4-link-check.rules
+    dest: /etc/udev/rules.d/91-usb4-link-check.rules
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload udev rules (usb4stream)
+  when:
+    - (ansible_user | default('prod')) == 'root'
+    - (strix_usb4stream_managed | default(false)) | bool
+
+- name: Load the new unit and rule now
+  ansible.builtin.meta: flush_handlers
+
+- name: usb4-link-check.service is enabled and started
+  ansible.builtin.systemd_service:
+    name: usb4-link-check.service
+    enabled: true
+    state: started
+  when:
+    - (ansible_user | default('prod')) == 'root'
+    - (strix_usb4stream_managed | default(false)) | bool
+    - not ansible_check_mode    # a dry-run has no unit yet on the first deploy
+
+- name: Check the links once for this run
+  ansible.builtin.command: >-
+    /usr/local/sbin/usb4-link-check --links {{ strix_usb4stream_links }} --min-gbps {{ strix_usb4stream_link_min_gbps }}
+  register: strix_usb4stream_link_result
+  changed_when: false
+  failed_when: false    # a slow link needs a hand on the cable; it must not stop the deployment
+  when:
+    - (ansible_user | default('prod')) == 'root'
+    - (strix_usb4stream_managed | default(false)) | bool
+
+- name: Show the link speeds
+  ansible.builtin.debug:
+    msg: "{{ strix_usb4stream_link_result.stdout_lines | default([]) }}"
+  when:
+    - (ansible_user | default('prod')) == 'root'
+    - (strix_usb4stream_managed | default(false)) | bool
+    - not ansible_check_mode    # command is skipped in a dry-run

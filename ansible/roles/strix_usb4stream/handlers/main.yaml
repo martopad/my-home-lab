@@ -2,3 +2,13 @@
 - name: Reload systemd units (usb4stream)
   ansible.builtin.systemd_service:
     daemon_reload: true
+
+- name: Reload udev rules (usb4stream)
+  ansible.builtin.command: udevadm control --reload
+  changed_when: true
+
+- name: Run the link check again (usb4stream)
+  ansible.builtin.systemd_service:
+    name: usb4-link-check.service
+    state: restarted
+  when: not ansible_check_mode    # a dry-run has no unit to restart on the first deploy

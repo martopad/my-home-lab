@@ -1,0 +1,22 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Check that the USB4 links to the other box run at full speed
+After=usb4stream-lab.service
+# 91-usb4-link-check.rules restarts this on every connect and disconnect; repeated reseating must not hit the limit.
+StartLimitIntervalSec=0
+
+[Service]
+# exec, not oneshot: waiting for the other box must not hold up the boot. A failed check still fails the unit.
+Type=exec
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/usb4-link-check --links {{ strix_usb4stream_links }} --min-gbps {{ strix_usb4stream_link_min_gbps }} --wait {{ strix_usb4stream_link_wait }}{% for pci, name in strix_usb4stream_port_names.items() %} --port {{ pci }}={{ name }}{% endfor %}
+
+# Read-only: needs nothing but sysfs.
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateNetwork=yes
+PrivateDevices=yes
+
+[Install]
+WantedBy=multi-user.target
