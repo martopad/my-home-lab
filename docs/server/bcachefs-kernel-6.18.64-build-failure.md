@@ -3,9 +3,9 @@
 Host: `un100d03` (see `host_vars/un100d03.yaml` in my-home-lab-site-config)
 Happened: 2026-12-06, right after `emerge` updated the kernel to `6.18.65-gentoo-dist-bin`
 (the box was on 6.18.60 before).
-Status: **worked around** with a pinned bcachefs-tools plus a one-line patch, both now in this
-repo. The workaround has to be removed or re-checked when bcachefs-tools 1.40 is out (see
-"When to revisit").
+Status: **resolved on 2026-12-28** with bcachefs-tools 1.40.2, without a source-built kernel and
+without the patch (see "Update to 1.40.2"). The sections up to "Update to 1.40.2" describe the
+failure and the workaround that was in place from 2026-12-06 to 2026-12-28.
 
 ## What happened
 
@@ -36,7 +36,7 @@ and `inode_state_set_raw()` from 6.19. bcachefs defines its own copies when
 `redefinition of 'inode_state_set_raw'`. Upstream: koverstreet/bcachefs-tools issue #1241,
 fixed on master (to ship in 1.40) by changing the guard to `(6,18,64)`.
 
-## Workaround (in this repo)
+## Workaround (removed on 2026-12-28)
 
 - **Pin to `sys-fs/bcachefs-tools-1.37.4-r1`.** It is the stable version, needs no keyword and
   does not require `CONFIG_RUST`, so it builds on `gentoo-kernel-bin`. (The old
@@ -54,20 +54,29 @@ Result on the box: kernel 6.18.65-gentoo-dist-bin booted by default, the 1.37.4 
 (vermagic matches), pool1 mounted read-write after "recovering from clean shutdown", NFS
 exporting both paths.
 
-## When to revisit
+## Update to 1.40.2 (2026-12-28)
 
-Do this when `sys-fs/bcachefs-tools` 1.40 (or newer) is available:
-
-1. **Check its ebuild for `CONFIG_RUST` before upgrading.** I have not verified whether 1.40
-   still requires it. If it does, `gentoo-kernel-bin` cannot be used and the box needs a
-   source-built kernel with Rust enabled (not decided; see below).
-2. If it does not require Rust: remove the two patch tasks in
-   `ansible/roles/create_storage_pool/tasks/main.yaml`, delete `files/inode-state-6.18.64.patch`, and
-   remove the old patch directory on the box.
-3. Note that the patch directory name contains the version
-   (`bcachefs-tools-1.37.4-r1`). Portage ignores it silently for any other version, so if
-   Portage ever picks a different version, the patch stops applying and the module build
-   fails again with the `inode_state_set_raw` error.
+- **1.40.2 does not need `CONFIG_RUST`** (the ebuild requires it only for a kernel with CFI). The
+  module builds its own Rust `libcore`, so it needs `rust-src`.
+- **The role now sets** `>=sys-fs/bcachefs-tools-1.40.2 ~amd64` in
+  `package.accept_keywords/bcachefs-tools` and `dev-lang/rust-bin rust-src` in
+  `package.use/bcachefs-tools`. The patch and its two tasks are gone. Without the keyword,
+  Portage picks the stable 1.38.8, which still requires `CONFIG_RUST`.
+- **Order used:** first `emerge --oneshot sys-fs/bcachefs-tools` on the running kernel (6.18.67),
+  so that the fallback kernel has a 1.40.2 module too, then the usual `@world` update (kernel
+  6.18.71_p1, which rebuilt the module), then a reboot.
+- **The first mount upgraded the pool from format 1.37 to 1.40** and took about one minute
+  (recovery passes, mostly `check_allocations`). Upstream's changelog says going back to a
+  version older than 1.38 needs offline downgrade tooling, so treat this as one-way.
+- **Fallback kernels:** 6.18.67 has the 1.40.2 module. 6.18.65 and older still have 1.37.4, which
+  is not expected to be able to use the upgraded pool (not tested).
+- **Verified:** pool mounted read-write, NFS, Samba, sshd and nftables active, no failed units,
+  a read of 2.3 GB of files without errors.
+- **Still to watch:** 1.40.2 prints `kernel does not have CONFIG_RUST enabled; this will be
+  required for bcachefs in the near future`. Check this before the next bcachefs-tools update.
+- Rollback material is on the box in `/root/backup-2026-12-28/` (the 1.37.4 modules, `fstab`,
+  `grub.cfg`, `/etc/portage`, the superblock before the upgrade, build logs). The 1.37.4 binary
+  package is in `/var/cache/binpkgs`.
 
 ## Resolved (2026-12-06, after the fix)
 
@@ -90,7 +99,6 @@ Do this when `sys-fs/bcachefs-tools` 1.40 (or newer) is available:
 - **Kernel stays `gentoo-kernel-bin`.** The plan to switch to the source-built `gentoo-kernel`
   (so that `--getbinpkg` still pulls binaries) was put on hold: the binhost has no
   `gentoo-kernel` packages, so it would mean building kernels on the box.
-- **The bcachefs-tools pin and patch stay until 1.40**, see "When to revisit".
 - **`emerge --depclean` removes the previous kernel package.** A plain run selects
   `gentoo-kernel-bin` 6.18.60 for removal; on 2026-12-06 it was run with
   `--exclude sys-kernel/gentoo-kernel-bin` to keep that fallback. Decide whether to keep doing

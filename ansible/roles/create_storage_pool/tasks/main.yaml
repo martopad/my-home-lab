@@ -28,27 +28,23 @@
       ansible.builtin.shell:
         cmd: emerge --sync guru
 
-# bcachefs-tools 1.37.4-r1 is the stable version and needs no keyword. (Versions >= 1.38 need a
-# kernel built with CONFIG_RUST, which the prebuilt gentoo-kernel-bin does not have.)
-#
-# 1.37.4-r1 does not build its kernel module against kernels >= 6.18.64: the kernel backported
-# inode_state_*() helpers that bcachefs also defines. Fixed upstream on master (due in 1.40).
-# Portage applies everything in /etc/portage/patches/<category>/<package>-<version> before
-# building, including the module rebuild that happens on every kernel update.
-# Remove these two tasks and files/inode-state-6.18.64.patch once bcachefs-tools >= 1.40 is
-# installed. Details: docs/server/bcachefs-kernel-6.18.64-build-failure.md
-- name: Create portage patch directory for bcachefs-tools
-  ansible.builtin.file:
-    path: "{{ G_PORTAGE_DIR }}/patches/sys-fs/bcachefs-tools-1.37.4-r1"
-    state: directory
+# bcachefs-tools 1.40.2 is the first version that both builds on gentoo-kernel-bin (no CONFIG_RUST
+# needed) and on kernels >= 6.18.64. It is ~amd64 only; the stable 1.38.8 still requires
+# CONFIG_RUST. The module builds its own Rust libcore, which needs the rust-src USE flag.
+# Drop the keyword once 1.40.2 or newer is stable.
+# Details: docs/server/bcachefs-kernel-6.18.64-build-failure.md
+- name: Accept the testing keyword for bcachefs-tools
+  ansible.builtin.copy:
+    content: ">=sys-fs/bcachefs-tools-1.40.2 ~amd64\n"
+    dest: "{{ G_PORTAGE_ACCEPT_KEYWORDS_DIR }}/bcachefs-tools"
     owner: root
     group: root
-    mode: "0755"
+    mode: "0644"
 
-- name: Install bcachefs-tools build fix for kernels >= 6.18.64
+- name: Enable rust-src for the bcachefs kernel module
   ansible.builtin.copy:
-    src: inode-state-6.18.64.patch
-    dest: "{{ G_PORTAGE_DIR }}/patches/sys-fs/bcachefs-tools-1.37.4-r1/inode-state-6.18.64.patch"
+    content: "dev-lang/rust-bin rust-src\n"
+    dest: "{{ G_PORTAGE_DIR }}/package.use/bcachefs-tools"
     owner: root
     group: root
     mode: "0644"
