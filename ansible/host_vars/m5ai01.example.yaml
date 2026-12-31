@@ -178,9 +178,12 @@ strix_ds41_peer_ssh_key: "/home/prod/.ssh/id_ed25519_m5ai02"
 # 2026-12-23: plus 6-bit dense weights (strix_ds41_overlay). The overlay needs this patch: without it a second, 8-bit
 # copy is loaded, which does not fit. To go back to 8-bit, delete the overlay line on BOTH boxes; this build then runs
 # as the speed build did.
-strix_ds41_engine_src_dir: "/home/prod/strix-engine-lab-u6"
-strix_ds41_build_logs_dir: "/home/prod/ds41-build-logs-u6"
-strix_ds41_engine_patch: "ds41-vision-speed-u6-engine.patch"
+# 2026-12-31: plus the speed changes of the engine analysis (version homelab-2 of our engine fork; its switches are in
+# the role defaults). Rollback: set the next three values to strix-engine-lab-u6, ds41-build-logs-u6 and
+# ds41-vision-speed-u6-engine.patch on BOTH boxes and re-run the role; that build ignores the new switches.
+strix_ds41_engine_src_dir: "/home/prod/strix-engine-lab-homelab-2"
+strix_ds41_build_logs_dir: "/home/prod/ds41-build-logs-homelab-2"
+strix_ds41_engine_patch: "ds41-homelab-2-engine.patch"
 strix_ds41_overlay: "/models/DeepSeek-V4.1-Flash-1214-dense-u6.gguf"
 strix_ds41_prefill_rows: 4096
 strix_ds41_vision_file: "/models/DeepSeek-V4.1-Flash-1214-Vision.gguf"   # rank 0 only; file copied into model_dir by hand

@@ -73,18 +73,18 @@ strix_ds41_bin_serve: "/build/strix-engine-lab/build/strix-deepseek41-serve"
 # (must be empty) and the serve --print-effective-config preflight before the first load.
 # Both ranks must run the same build (the pair hello checks it): flip this on both
 # boxes together.
-# ROLLBACK: the previous pin 9aab39ac is still built in
-# /home/prod/strix-engine-lab-9aab39ac/build: set the rev and src dir back and
-# re-run the role. It serves the S2 set too (slower prefill: 256-row rot-lut
-# workspace, 2026-12-16 overnight run). The older builds (24f3c7da, db589bf6)
+# ROLLBACK: the host_vars name the build before the live one (src dir, logs dir
+# and patch); see "Rollback" in docs/local-ai/ds41.md. The previous pin 9aab39ac
+# is still built in /home/prod/strix-engine-lab-9aab39ac/build. It serves the S2
+# set too (slower prefill: 256-row rot-lut workspace, 2026-12-16 overnight run),
+# without image input and 6-bit weights. The older builds (24f3c7da, db589bf6)
 # were deleted from the boxes 2026-12-17.
-# The build the launchers RUN. Deliberately not derived from
-# strix_ds41_engine_src_dir: a bump changes the rev/src dir first and re-runs the
-# role to render the build script, and the launchers must keep pointing at the
-# live build until both new builds pass (see "Building the engine"). Flip it to
-# "{{ strix_ds41_engine_src_dir }}/build" as the last step of a bump.
-# aeed68ca since 2026-12-17 (built on both boxes, BUILD-RECEIPTs identical,
-# no hipblaslt or ibverbs linked).
+# The build the launchers RUN. It follows strix_ds41_engine_src_dir, but the
+# launchers must keep pointing at the live build until both new builds pass: on
+# the first run of a bump, which only renders the build script, pass
+# -e strix_ds41_engine_build_dir=<live src dir>/build (see "Building the engine").
+# aeed68ca since 2026-12-17; with ds41-homelab-2-engine.patch (host_vars) since
+# 2026-12-31 (BUILD-RECEIPTs identical, no hipblaslt or ibverbs linked).
 strix_ds41_engine_build_dir: "{{ strix_ds41_engine_src_dir }}/build"
 
 # Engine build (~/strix-ds41-build.sh, rendered from these; run by hand on both
@@ -145,6 +145,14 @@ strix_ds41_model_sets:
       # Each box computes half of the shared expert instead of all of it. Test 2026-12-23: 2.7 ms less per
       # cycle. Sums are rounded in another order, so answers differ slightly from the unsplit engine.
       - "STRIX_DS41_BATCH_SHARED=split"
+      # Speed switches of the engine patch ds41-homelab-2-engine.patch (2026-12-31), same answers in all tests; an engine
+      # without the patch ignores them. Both boxes need the same values: the patched pair refuses to start otherwise.
+      - "STRIX_DS41_PREFIX_EVERY=32768"   # a cache checkpoint every 32K tokens of a long prompt instead of every 4K
+      - "STRIX_DS41_TAIL_ROWS=2560"       # smallest last piece of a prompt
+      - "STRIX_DS41_DRAFT_SPLIT=2"        # each box computes half of a draft
+      - "STRIX_DS41_DSPARK_OWN=0"         # how many guesses to check follows the drafter's confidence only
+      - "STRIX_DS41_FIND=2"               # faster search in long conversations
+      - "STRIX_DS41_COPY_ROWS=8"          # check up to 8 rows when the model copies text (a switch upstream has too)
 strix_ds41_set: "{{ strix_ds41_model_sets[strix_ds41_model_set] }}"
 strix_ds41_main_model: "{{ strix_ds41_set.main_model }}"
 
@@ -153,9 +161,10 @@ strix_ds41_main_model: "{{ strix_ds41_set.main_model }}"
 # overlay + (when the set has packs) the mix-B trellis attention (K4 every dense
 # site, K5 head). Mirrors the ds41-pair production_env(). All are the
 # ":ro"-mounted /models paths inside the container.
-# 6-bit dense weights for 1214-s2: override strix_ds41_overlay in host_vars, on BOTH boxes, together with
-# ds41-vision-speed-u6-engine.patch. Without that patch prompt reading loads a second, 8-bit copy (~5.7 GB per
-# box), which does not fit. Do not name the file c-u6-1214.gguf: the engine loads that name by itself.
+# 6-bit dense weights for 1214-s2: override strix_ds41_overlay in host_vars, on BOTH boxes, together with an engine
+# patch that has the 6-bit support (ds41-homelab-2-engine.patch, or the older ds41-vision-speed-u6-engine.patch).
+# Without it prompt reading loads a second, 8-bit copy (~5.7 GB per box), which does not fit. Do not name the file
+# c-u6-1214.gguf: the engine loads that name by itself.
 strix_ds41_overlay: "{{ strix_ds41_set.overlay }}"
 strix_ds41_trellis: "{{ strix_ds41_set.trellis }}"
 strix_ds41_trellis_mix_head: "{{ strix_ds41_set.trellis_mix_head }}"
