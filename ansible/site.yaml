@@ -6,18 +6,22 @@
 #
 # local_ai.yaml       group vllm    llama-swap, opencode, the Strix Halo pool (the desktop and m5ai01/m5ai02)
 # storage_server.yaml group homelab bcachefs storage pool, NFS, Samba, NetworkManager (un100d03)
+# public_server.yaml  group dmz     the internet-facing server: GRUB refresh hook, no services yet (un100d04)
 # portage_git.yaml    all hosts     gentoo ebuild repository over git (only with --tags portage_git)
 # firewall.yaml       all hosts     nftables host firewall (only with --tags firewall, one host at a time)
 # resolver.yaml       all hosts     systemd-resolved policy, LLMNR off (only with --tags resolver)
 # sshd.yaml           servers       OpenSSH login policy, keys only (only with --tags sshd, as root)
 #
-# Each half skips quietly when the inventory has no host of its group, and -l (or --tags local_ai / storage_server)
-# picks one deployment.
+# A group's playbook skips quietly when the inventory has no host of that group, and -l (or --tags local_ai /
+# storage_server / public_server) picks one deployment.
 - import_playbook: local_ai.yaml
   tags: [local_ai]
 
 - import_playbook: storage_server.yaml
   tags: [storage_server]
+
+- import_playbook: public_server.yaml
+  tags: [public_server]
 
 # Never part of a routine run (tag `never` inside); see the header of portage_git.yaml.
 - import_playbook: portage_git.yaml

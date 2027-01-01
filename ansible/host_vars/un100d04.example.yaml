@@ -20,3 +20,7 @@ resolver_mdns: "no"
 # Gentoo ebuild repository synced over git (portage_gentoo_git role, portage_git.yaml --tags portage_git). The DMZ needs it:
 # the router lets HTTPS out from there, not the rsync port (873) the stock setup syncs over.
 portage_gentoo_git_managed: true
+
+# GRUB EFI refresh hook (grub_efi_refresh role, public_server.yaml): grub-install both EFI images after every
+# sys-boot/grub install. They are under EFI/GRUB and EFI/BOOT on this box, which is the role's default.
+grub_efi_refresh_managed: true

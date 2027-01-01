@@ -53,8 +53,9 @@ all:
         un100d03:
           ansible_host: "{{ lab_nas_ip }}"
     # Machines that face the public internet: on the router's 5th port, on a network of their own (the DMZ: routeros_dmz_*
-    # in host_vars/hap.yaml). Kept out of `homelab`, whose play expects a storage pool. No play of their own yet: only the
-    # ones for every host reach them (firewall, sshd, resolver, portage_git), and the ssh login is root, as on the NAS.
+    # in host_vars/hap.yaml). Kept out of `homelab`, whose play expects a storage pool. Their own play is public_server.yaml
+    # (no services yet); the ones for every host (firewall, sshd, resolver, portage_git) reach them too. The ssh login is
+    # root, as on the NAS.
     dmz:
       hosts:
         # Minisforum UN100D, the NAS's model, installed 2027-01-01. Its variables are in host_vars/un100d04.yaml.

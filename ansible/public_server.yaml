@@ -1,0 +1,15 @@
+---
+# The internet-facing server (group dmz: un100d04). No services yet; the plays for what it will run go here. Its network
+# is the router's part (docs/router.md, "The DMZ"); its firewall, ssh policy, resolver and Portage tree come from the
+# plays for every host (firewall.yaml, sshd.yaml, resolver.yaml, portage_git.yaml).
+#   ansible-playbook -i ../../my-home-lab-site-config/inventory.yaml public_server.yaml [--check --diff]
+
+# kernel-install only regenerates grub.cfg; this hook (/etc/portage/bashrc) runs grub-install for both EFI images
+# after every sys-boot/grub install. Gate: grub_efi_refresh_managed in the host's host_vars.
+- name: GRUB EFI refresh hook (public server)
+  hosts: dmz
+  gather_facts: false
+  remote_user: root
+  roles:
+    - role: grub_efi_refresh
+      tags: [grub_efi_refresh]

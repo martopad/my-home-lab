@@ -14,5 +14,5 @@ grub_efi_refresh_managed: false
 grub_efi_refresh_efi_directory: "/efi"
 
 # The \EFI\<id>\grubx64.efi image's directory name (the second image is always the removable-media
-# \EFI\BOOT\BOOTX64.EFI). Use the directory the box already has: GRUB on the m5 boxes, gentoo on un100d03.
+# \EFI\BOOT\BOOTX64.EFI). Use the directory the box already has: GRUB on the m5 boxes and un100d04, gentoo on un100d03.
 grub_efi_refresh_bootloader_id: "GRUB"

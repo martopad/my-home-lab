@@ -6,8 +6,9 @@ Ansible for my home lab, one repository and one entry point (`ansible/site.yaml`
 |---|---|---|---|---|
 | local AI | the desktop and the two Strix Halo boxes (`vllm`) | `ansible/local_ai.yaml` | llama-swap, opencode, the Strix Halo model pool, DeepSeek V4.1 Flash | [docs/local-ai](docs/local-ai/README.md) |
 | storage server | the NAS (`homelab`) | `ansible/storage_server.yaml` | bcachefs pool, NFS, Samba, NetworkManager as the only network manager | [docs/server](docs/server/README.md) |
+| public server | the internet-facing server (`dmz`) | `ansible/public_server.yaml` | GRUB refresh after updates; no services yet | [docs/router.md](docs/router.md#the-dmz) |
 
-Both target Gentoo; every host syncs its Gentoo tree over git, see [docs/portage-git.md](docs/portage-git.md). Every host can run an nftables firewall, see [docs/firewall.md](docs/firewall.md). The roles are in `ansible/roles/`, the model catalog and defaults of the local-AI group in
+All of them target Gentoo; every host syncs its Gentoo tree over git, see [docs/portage-git.md](docs/portage-git.md). Every host can run an nftables firewall, see [docs/firewall.md](docs/firewall.md). The roles are in `ansible/roles/`, the model catalog and defaults of the local-AI group in
 `ansible/group_vars/vllm.yaml`.
 
 ## Site configuration
@@ -28,7 +29,7 @@ The root-gated local-AI plays need extra connection variables; see the header of
 
 ## Branches
 
-`main` is both deployments. `experimental/glm`, `experimental/gufo` and `experimental/mm31` are the local-AI
+`main` is all deployments. `experimental/glm`, `experimental/gufo` and `experimental/mm31` are the local-AI
 variants that were retired from or never reached `main`; they predate this layout's `site.yaml` and the scripts,
 so rebase them onto `main` before using them. The matching site-config for each is listed in the private repository's README.
 
