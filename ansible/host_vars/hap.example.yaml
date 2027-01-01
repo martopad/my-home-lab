@@ -22,7 +22,8 @@ routeros_dhcp_leases:
   - { mac-address: "aa:bb:cc:dd:ee:ff", address: 192.0.2.246, comment: m5ai02 }
   - { mac-address: "aa:bb:cc:dd:ee:ff", address: 192.0.2.46, comment: phone }
 
-# DNS names: NAME.lan for the four lab hosts, answered by the router (replaces LLMNR/mDNS for them, review H4). The
+# DNS names: NAME.lan for the lab's hosts, answered by the router (replaces LLMNR/mDNS for them, review H4); the DMZ's
+# machines get theirs from routeros_dmz_hosts below. The
 # addresses come from the inventory, so they cannot drift from it; the role requires each to be a lease above. The LAN's
 # DHCP network hands out `lan` as the search domain, so `ssh m5ai01` works too. Ansible, ssh, the firewall and the NFS
 # map keep using addresses on purpose.
@@ -54,3 +55,12 @@ routeros_iot_pool: 198.18.0.10-198.18.0.254
 routeros_iot_ssid: example-ssid
 routeros_iot_passphrase: "{{ lookup('ansible.builtin.file', '/home/USER/.config/hap/iot-wifi-psk') }}"
 routeros_iot_client_isolation: false
+
+# DMZ: the router's 5th port, for machines that face the internet (group dmz in the inventory; live since 2027-01-01). They
+# cannot reach the LAN or IoT; the LAN can reach them (policy: role defaults, docs/router.md in my-home-lab).
+routeros_dmz_enabled: true
+routeros_dmz_ports: [ether5]
+routeros_dmz_address: 198.18.1.1/24
+routeros_dmz_network: 198.18.1.0/24
+routeros_dmz_hosts:
+  - { name: un100d04, mac-address: "aa:bb:cc:dd:ee:ff", address: "{{ hostvars['un100d04'].ansible_host }}" }
