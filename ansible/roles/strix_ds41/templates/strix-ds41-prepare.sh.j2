@@ -32,6 +32,9 @@ LOG="$HOME/strix-ds41-prepare-{{ strix_ds41_model_set }}-rank${RANK}.log"
 if podman container exists {{ strix_ds41_container_rank0 if strix_ds41_pair_role == 'rank0' else strix_ds41_container_rank1 }}; then
   echo "the DS41 rank container is running: unload the pair first"; exit 2
 fi
+if [ ! -x "{{ strix_ds41_engine_build_dir }}/strix-ds41-prepare-load" ]; then   # the normal build makes only the server
+  echo "build the program for this first: TARGETS=strix-ds41-prepare-load ~/strix-ds41-build.sh"; exit 2
+fi
 mkdir -p "$STAGE" "$ROOT"
 exec > >(tee -a "$LOG") 2>&1
 echo "=== $(date '+%F %T') model set {{ strix_ds41_model_set }}, rank $RANK -> $ROOT/$DEST"

@@ -1,0 +1,156 @@
+#!/bin/bash
+# Managed by Ansible (role strix_ds41). Looks for memory and thread errors in a new engine version before it goes live.
+# Both boxes run the version twice, once with a memory checker and once with a thread checker, with the live settings and
+# the kinds of requests of daily use. See docs/local-ai/ds41.md ("Checks before a new version").
+#
+#   ~/strix-ds41-check.sh          on the box with rank 0, DS41 unloaded: about 15 minutes, then PASS or FAIL
+#   ~/strix-ds41-check.sh texts    on the same box, DS41 loaded: one minute, four answers with fixed seeds. A version that
+#                                  must not change answers shows the same "texts" value before and after the switch
+#
+# It builds the checker versions of {{ strix_ds41_engine_src_dir }} first, one on each box. To keep
+# DS41 offline for a shorter time, build them beforehand, while it is still loaded: CHECK=memory ~/strix-ds41-build.sh
+# on this box, CHECK=threads ~/strix-ds41-build.sh on the other one.
+#
+# The test pair has the names of the live containers. So a request to DS41 during the check simply replaces the test pair
+# with the live one: the check fails, nothing else happens. Logs and reports are in {{ strix_ds41_check_dir }}.
+set -uo pipefail
+RANK={{ 0 if strix_ds41_pair_role == 'rank0' else 1 }}
+NAME="{{ strix_ds41_container_rank0 if strix_ds41_pair_role == 'rank0' else strix_ds41_container_rank1 }}"
+ENGINE="{{ strix_ds41_engine_src_dir }}"
+OUT="{{ strix_ds41_check_dir }}"
+TRAFFIC="{{ strix_ds41_check_traffic }}"
+GUARD_DIR="{{ ds41_guard_dir | default('/home/prod/ds41-guard') }}"
+PEER="{{ strix_ds41_peer_user }}@{{ strix_ds41_peer_host }}"
+KEY=(-i "{{ strix_ds41_peer_ssh_key }}" -o BatchMode=yes -o ConnectTimeout=5)
+PORT=5999; GUARD_PORT=5990   # the live ones are 5899 and 5900
+SELF="$(readlink -f "$0")"
+peer() { ssh -n "${KEY[@]}" "$PEER" "$@"; }
+
+# ---- on each box: start or stop its rank of the test pair (called by the check itself) ----
+
+up() {   # up memory|threads, stays in the foreground
+  local dir="$OUT/$1" sym="{{ strix_ds41_build_sdk_dir }}/lib/llvm/bin/llvm-symbolizer" checker=() own=()
+  exec >> "$dir/rank$RANK.log" 2>&1
+  podman container exists "$NAME" && { echo "REFUSED: a container named $NAME is running"; exit 7; }
+  rm -f "$dir/cid"
+  case "$1" in
+    memory) checker=(-e ASAN_SYMBOLIZER_PATH="$sym" -e UBSAN_OPTIONS="print_stacktrace=1:log_path=/check/report-rank$RANK"
+      -e ASAN_OPTIONS="protect_shadow_gap=0:detect_leaks=0:quarantine_size_mb=64:malloc_context_size=14:log_path=/check/report-rank$RANK") ;;
+    threads) checker=(--security-opt seccomp=unconfined   # the checker restarts the program with fixed addresses
+      -e TSAN_OPTIONS="ignore_interceptors_accesses=1:ignore_noninstrumented_modules=1:second_deadlock_stack=1:external_symbolizer_path=$sym:log_path=/check/report-rank$RANK") ;;
+  esac
+  # The flags of the live start scripts (strix-ds41-swap.sh, strix-ds41-rank1.sh), from the same variables.
+  if [ "$RANK" = 0 ]; then
+    own=(--http-port "$PORT")
+{% if strix_ds41_vision_file %}
+    # With the thread checker, box 1 needs so long to prepare the picture part that box 2 stops waiting (60 s).
+    [ "$1" = threads ] || own+=(--vision "{{ strix_ds41_vision_file }}")
+{% endif %}
+  fi
+  exec podman run --rm --init --net=host --cidfile "$dir/cid" --name "$NAME" \
+    --device /dev/tbstream0 --device /dev/tbstream1 --device /dev/tbstream2 --device /dev/tbstream3 \
+    --device /dev/kfd --device /dev/dri/renderD128 -v /run/usb4stream-layout.json:/run/usb4stream-layout.json:ro \
+    -v {{ strix_ds41_model_dir }}:/models:ro -v "$dir/bin":/build/strix-engine-lab/build:ro \
+    -v {{ strix_ds41_prepared_root }}:/prepared:ro -v {{ strix_ds41_hash_cache_dir }}:/hash-cache -v "$dir":/check \
+    {% for e in strix_ds41_identity_env %}-e {{ e }} {% endfor %}-e STRIX_DS41_PREPARED_ROOT=/prepared -e STRIX_HASH_CACHE=/hash-cache \
+    "${checker[@]}" {{ strix_ds41_image }} {{ strix_ds41_bin_serve }} {{ strix_ds41_main_model }} \
+    --rank "$RANK" --transport {{ strix_ds41_transport }} --profile {{ strix_ds41_profile }} --context {{ strix_ds41_context }} --slots {{ strix_ds41_slots }} \
+    --prefill-path {{ strix_ds41_prefill_path }} --prefill-rows {{ strix_ds41_prefill_rows }}{% if strix_ds41_serve_route %} --serve-route {{ strix_ds41_serve_route }}{% endif %} \
+    --default-thinking {{ strix_ds41_default_thinking }} --default-max-tokens {{ strix_ds41_default_max_tokens }} \
+    --prefix-cache-mb {{ strix_ds41_prefix_cache_mb }} --prefix-reserve-mb {{ strix_ds41_prefix_reserve_mb }} \
+    --connect-timeout {{ strix_ds41_connect_timeout }} --peer-timeout {{ strix_ds41_peer_timeout }} "${own[@]}"{% for a in strix_ds41_extra_args %} {{ a }}{% endfor %} </dev/null
+}
+
+down() {   # down memory|threads, stops only the container that up started
+  local cid; cid="$(cat "$OUT/$1/cid" 2>/dev/null)" || return 0
+  podman container exists "$cid" && podman stop -t 30 "$cid" > /dev/null
+  for _ in $(seq 60); do podman container exists "$cid" || break; sleep 1; done
+  rm -f "$OUT/$1/cid"
+}
+
+# ---- on the box with rank 0: the whole check ----
+
+KIND=""; GUARD_PID=""
+finish() {
+  [ -n "$GUARD_PID" ] && kill "$GUARD_PID" 2>/dev/null
+  [ -n "$KIND" ] && { down "$KIND"; peer "$SELF down $KIND"; }
+  GUARD_PID=""; KIND=""
+}
+trap finish EXIT
+trap 'exit 130' INT TERM
+
+ready() {   # waits until the pair answers, or one side gives up
+  local dir="$OUT/$KIND" bad='POISON|^error|REFUSED|terminate called|Aborted|cannot execute'
+  for _ in $(seq 120); do
+    sleep 5
+    grep -q '"event":"READY","rank":0' "$dir/rank0.log" && return 0
+    grep -qE "$bad" "$dir/rank0.log" && return 1
+    peer "grep -qE '$bad' $dir/rank1.log" && return 1
+  done
+  return 1
+}
+
+round() {   # round memory|threads
+  local dir="$OUT/$1" start reports sent=0; start=$(date +%s); KIND=$1
+  echo "==> $1: starting the pair"
+  rm -f "$dir"/report-* "$dir"/*.log "$dir/cid"; peer "rm -f $dir/report-* $dir/*.log $dir/cid"
+  timeout 20 ssh -n "${KEY[@]}" "$PEER" "setsid nohup $SELF up $1 </dev/null >/dev/null 2>&1 &"
+  setsid nohup "$SELF" up "$1" </dev/null >/dev/null 2>&1 &
+  if ! ready; then
+    echo "FAIL: the pair did not start"; tail -5 "$dir/rank0.log" | cut -c1-300; peer "tail -5 $dir/rank1.log" | cut -c1-300
+    finish; return 1
+  fi
+  echo "==> $1: ready after $(( $(date +%s) - start )) s, sending requests"
+  # a second guard in front of the test pair, with the live settings. Its short thinking limit for "low" is for the test
+  python3 - "$GUARD_DIR/config.json" "$dir" > "$OUT/guard.json" <<'PY'
+import json, sys
+c = json.load(open(sys.argv[1]))
+c.update(listen_host="127.0.0.1", listen_port=5990, upstream="http://127.0.0.1:5999", log_dir=sys.argv[2])
+c.setdefault("budget_by_effort", {})["low"] = 150
+print(json.dumps(c))
+PY
+  (cd "$GUARD_DIR" && PYTHONDONTWRITEBYTECODE=1 exec python3 -m ds41_guard --config "$OUT/guard.json") > "$dir/guard.log" 2>&1 &
+  GUARD_PID=$!; sleep 2
+  python3 "$TRAFFIC" daily "$OUT/material.json" $PORT $GUARD_PORT "$([ "$1" = threads ] && echo nopictures)" 2>&1 | tee "$dir/traffic.log" || sent=1
+  finish
+  scp -q "${KEY[@]}" "$PEER:$dir/{rank1.log,report-*}" "$dir/" 2>/dev/null   # usually there is no report
+  reports=$(find "$dir" -name 'report-*' | wc -l)
+  grep -hE "POISON|terminate called|Assertion" "$dir"/rank[01].log | cut -c1-300 && sent=1
+  echo "==> $1: $reports reports of the checker, requests $([ $sent = 0 ] && echo as expected || echo NOT as expected), $(( $(date +%s) - start )) s"
+  [ "$reports" = 0 ] || grep -hE "ERROR: |WARNING: |runtime error" "$dir"/report-* | sort | uniq -c | cut -c1-300
+  [ "$reports" = 0 ] && [ $sent = 0 ]
+}
+
+check() {
+  local kind build failed=0
+  [ "$RANK" = 0 ] || { echo "run this on the box with rank 0"; exit 2; }
+  if podman container exists "$NAME" || peer "podman container exists {{ strix_ds41_container_rank1 }}"; then
+    echo "DS41 is loaded. Unload it first: curl -X POST http://127.0.0.1:{{ llama_swap_port }}/api/models/unload"; exit 2
+  fi
+  echo "==> engine $ENGINE"
+  mkdir -p "$OUT"/{memory,threads}/bin && peer "mkdir -p $OUT/memory/bin $OUT/threads/bin" || exit 1
+  echo "==> building the checker versions, one on each box (a few seconds if they are up to date)"
+  CHECK=memory JOBS=32 ~/strix-ds41-build.sh > "$OUT/build-memory.log" 2>&1 & build=$!
+  peer "CHECK=threads JOBS=32 ~/strix-ds41-build.sh" > "$OUT/build-threads.log" 2>&1 || failed=1
+  wait $build || failed=1
+  [ $failed = 0 ] || { echo "FAIL: build error, see $OUT/build-*.log"; exit 1; }
+  # both boxes need the same program file: the pair compares its checksum at the start
+  cp "$ENGINE/build-memory/strix-deepseek41-serve" "$OUT/memory/bin/" && scp -q "${KEY[@]}" "$OUT/memory/bin/strix-deepseek41-serve" "$PEER:$OUT/memory/bin/" &&
+    scp -q "${KEY[@]}" "$PEER:$ENGINE/build-threads/strix-deepseek41-serve" "$OUT/threads/bin/" &&
+    peer "cp $ENGINE/build-threads/strix-deepseek41-serve $OUT/threads/bin/" || { echo "FAIL: could not copy the checker versions"; exit 1; }
+  [ -s "$OUT/material.json" ] || python3 "$TRAFFIC" material "$OUT/material.json" "$ENGINE"
+  for kind in memory threads; do round $kind || failed=1; done
+  [ $failed = 0 ] && echo "PASS: no memory error and no thread error" || echo "FAIL: logs and reports are in $OUT"
+  exit $failed
+}
+
+case "${1:-check}" in
+  check) check ;;
+  texts)
+    mkdir -p "$OUT"; [ -s "$OUT/material.json" ] || python3 "$TRAFFIC" material "$OUT/material.json" "$ENGINE"
+    port="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["upstream"].rsplit(":", 1)[1])' "$GUARD_DIR/config.json")"
+    python3 "$TRAFFIC" texts "$OUT/material.json" "$port" ;;
+  up) trap - EXIT; up "$2" ;;
+  down) trap - EXIT; down "$2" ;;
+  *) echo "usage: strix-ds41-check.sh [texts]"; exit 2 ;;
+esac

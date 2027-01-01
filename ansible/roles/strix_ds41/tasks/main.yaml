@@ -52,6 +52,19 @@
     - strix_ds41_engine_patch | length > 0
     - ansible_user | default('prod') != 'root'
 
+- name: Stage the list of the files the server needs, and the CMake add-on that compiles only these
+  ansible.builtin.copy:
+    src: "ds41-needed-files.{{ item }}"
+    dest: "{{ strix_ds41_needed_files }}.{{ item }}"
+    owner: prod
+    group: prod
+    mode: "0644"
+  loop: [txt, cmake]
+  when:
+    - (strix_ds41_managed | default(false)) | bool
+    - (strix_ds41_pair_role | default('none')) in ['rank0', 'rank1']
+    - ansible_user | default('prod') != 'root'
+
 - name: Render the rank0 orchestrator launcher
   ansible.builtin.template:
     src: strix-ds41-swap.sh.j2
@@ -86,6 +99,30 @@
   when:
     - (strix_ds41_managed | default(false)) | bool
     - (strix_ds41_pair_role | default('none')) in ['rank0', 'rank1']
+    - ansible_user | default('prod') != 'root'
+
+- name: Render the script that checks a new engine version (run by hand, see docs/local-ai/ds41.md)
+  ansible.builtin.template:
+    src: strix-ds41-check.sh.j2
+    dest: /home/prod/strix-ds41-check.sh
+    owner: prod
+    group: prod
+    mode: "0755"
+  when:
+    - (strix_ds41_managed | default(false)) | bool
+    - (strix_ds41_pair_role | default('none')) in ['rank0', 'rank1']
+    - ansible_user | default('prod') != 'root'
+
+- name: Stage the requests for that check
+  ansible.builtin.copy:
+    src: ds41-check-traffic.py
+    dest: "{{ strix_ds41_check_traffic }}"
+    owner: prod
+    group: prod
+    mode: "0644"
+  when:
+    - (strix_ds41_managed | default(false)) | bool
+    - (strix_ds41_pair_role | default('none')) == 'rank0'
     - ansible_user | default('prod') != 'root'
 
 - name: Render the prepared expert pack script (run by hand, see docs/local-ai/ds41.md)

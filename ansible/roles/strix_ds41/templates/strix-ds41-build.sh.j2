@@ -1,17 +1,33 @@
 #!/bin/bash
 # Managed by Ansible (role strix_ds41). Builds the DS41 engine from source on this box.
 #
-# Not run by the playbook: building takes ~10 min and loads the CPUs. Run it by hand on BOTH
-# boxes (the ranks must run the same build), then point strix_ds41_engine_build_dir at the
-# result and re-run the role. See docs/local-ai/ds41.md ("Building the engine").
+# Not run by the playbook. Run it by hand on BOTH boxes (the ranks must run the same build), then point
+# strix_ds41_engine_build_dir at the result and re-run the role. See docs/local-ai/ds41.md ("Building the engine").
 #
 #   JOBS=32 ~/strix-ds41-build.sh
+#
+# While DS41 is loaded on this box, the build keeps to {{ strix_ds41_build_quiet_jobs }} jobs and {{ strix_ds41_build_quiet_memory }} of memory at low priority, so that DS41 can stay
+# in use. With DS41 unloaded it uses JOBS and up to 10 GB, and takes ~4 min.
+#
+# Only the server is built, and only the files that end up in it (strix-ds41-needed-files.txt, 200 of 561; the same
+# program in a third of the time). If the list does not fit a new engine version, the link fails; the script then
+# builds everything (~12 min with DS41 unloaded) and writes the new list. Other uses:
+#
+#   TARGETS=strix-ds41-prepare-load ~/strix-ds41-build.sh   another program of the engine, built the normal way
+#   CHECK=memory ~/strix-ds41-build.sh                      the server with a memory checker, in build-memory/
+#   CHECK=threads ~/strix-ds41-build.sh                     the server with a thread checker, in build-threads/
+#
+# The checker versions are slow and never go live: ~/strix-ds41-check.sh builds and uses them.
 #
 # What it does: a bind-mount build (no image bake) inside the pair's base image, which carries
 # the ROCm SDK. Source trees stay on the host:
 #   {{ strix_ds41_engine_src_dir }}   engine @ {{ strix_ds41_engine_rev[:8] }}, build/ = output
 #   {{ strix_ds41_trellis_src_dir }}    trellis @ {{ strix_ds41_trellis_rev[:8] }} (prebuilt libstrix_trellis.a, not rebuilt here)
 #   {{ strix_ds41_build_logs_dir }}   logs
+#
+# C++'s own checks are on (_GLIBCXX_ASSERTIONS): an access past the end of a list stops the program with a message
+# instead of going on with damaged data. Only in the code for the processor, the GPU code stays the same. No
+# measurable cost (2026-12-31: 60.7 instead of 60.6 ms per writing step, 102K tokens read in 82.8 s with and without).
 #
 # hipBLASLt is switched OFF on purpose. The engine's CMake auto-detects it and links it, but the
 # libhipblaslt.so in the base image has no loadable gfx1151 device code, so a binary that links
@@ -33,9 +49,15 @@ TRELLIS_REV="{{ strix_ds41_trellis_rev }}"
 TRELLIS_LIB="build-a345/libstrix_trellis.a"  # relative to $TRELLIS
 LOGS="{{ strix_ds41_build_logs_dir }}"
 JOBS="${JOBS:-{{ strix_ds41_build_jobs }}}"   # HIP compiles are memory hungry; stay at or below nproc
-# strix-deepseek41-trimmed: the CPU host forward that collects the overlay imatrix
-# (tools/ds41_requant/cpu-calib.sh); not used by the serve.
-TARGETS="strix-deepseek41-serve strix-deepseek41-rank strix-tokenize strix-ds41-prepare-load strix-dist-host-exchange-bench strix-deepseek41-trimmed"
+TARGETS="${TARGETS:-strix-deepseek41-serve}"
+CHECK="${CHECK:-}"
+case "$CHECK" in ""|memory|threads) ;; *) echo "CHECK is memory or threads, not '$CHECK'"; exit 2 ;; esac
+BUILD="build${CHECK:+-$CHECK}"
+LIMIT=()
+if podman container exists {{ strix_ds41_container_rank0 if strix_ds41_pair_role == 'rank0' else strix_ds41_container_rank1 }}; then
+  JOBS={{ strix_ds41_build_quiet_jobs }}; LIMIT=(--memory={{ strix_ds41_build_quiet_memory }} --memory-swap={{ strix_ds41_build_quiet_memory }} --cpu-shares=64)
+  echo "DS41 is loaded: quiet build with $JOBS jobs and {{ strix_ds41_build_quiet_memory }} of memory"
+fi
 mkdir -p "$LOGS"
 HOST="$(hostname)"
 
@@ -68,11 +90,15 @@ echo "  engine @ $(git -C "$ENGINE" rev-parse HEAD)"
   echo "trellis is at $(git -C "$TRELLIS" rev-parse HEAD), expected $TRELLIS_REV"; exit 3; }
 echo "  trellis @ $(git -C "$TRELLIS" rev-parse --short HEAD)"
 
-echo "==> [$HOST] podman run: DEEPSEEK41 engine build (bind mounts), -j$JOBS"
-podman run --rm -i \
-  -e JOBS="$JOBS" -e TARGETS="$TARGETS" -e TRELLIS_LIB="$TRELLIS_LIB" -e HOST="$HOST" \
+echo "==> [$HOST] podman run: DEEPSEEK41 engine build in $BUILD/ (bind mounts), -j$JOBS"
+mkdir -p "$ENGINE/build" "$ENGINE/$BUILD"
+podman run --rm -i "${LIMIT[@]}" \
+  -e JOBS="$JOBS" -e TARGETS="$TARGETS" -e CHECK="$CHECK" -e TRELLIS_LIB="$TRELLIS_LIB" -e HOST="$HOST" -e LOG="$HOST-engine${CHECK:+-$CHECK}" \
   -e ENGINE_SHA="$(git -C "$ENGINE" rev-parse HEAD)" -e TRELLIS_SHA="$(git -C "$TRELLIS" rev-parse HEAD)" \
+  -e PATCH_SHA="{% if strix_ds41_engine_patch %}{{ strix_ds41_engine_patch }} $(sha256sum < /home/prod/strix-ds41-engine.patch | cut -c1-64){% else %}none{% endif %}" \
   -v "$ENGINE":/build/strix-engine-lab \
+  -v "$ENGINE/$BUILD":/build/strix-engine-lab/build \
+  -v {{ strix_ds41_needed_files }}.txt:/needed/files.txt:ro -v {{ strix_ds41_needed_files }}.cmake:/needed/files.cmake:ro \
   -v "$TRELLIS":/build/strix-trellis-a345 \
   -v "$LOGS":/logs \
   "$BASE_IMG" \
@@ -80,24 +106,70 @@ podman run --rm -i \
 set -euo pipefail
 SDK="{{ strix_ds41_build_sdk_dir }}"
 cd /build/strix-engine-lab
-cmake -S . -B build -G Ninja \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_HIP_COMPILER="$SDK/lib/llvm/bin/amdclang++" \
-  -DCMAKE_HIP_ARCHITECTURES=gfx1151 \
-  -DCMAKE_PREFIX_PATH="$SDK" \
-  -DSTRIX_ENABLE_HIP_RUNTIME=ON \
-  -DSTRIX_USE_OPENSSL_SHA256=ON \
-  -DSTRIX_FAMILY_DEEPSEEK41=ON \
-  -DBUILD_TESTING=OFF \
-  -DSTRIX_HIPBLASLT_LIBRARY=/nonexistent/hipblaslt-disabled \
-  -DSTRIX_USE_RDMA_TRANSPORT=OFF \
-  -DSTRIX_FAMILY_MINIMAX=OFF \
-  -DSTRIX_DS41_TRELLIS=ON \
-  -DSTRIX_DS41_TRELLIS_API=dense_r1 \
-  -DSTRIX_DS41_TRELLIS_LIBRARY="/build/strix-trellis-a345/$TRELLIS_LIB" \
-  -DSTRIX_DS41_TRELLIS_INCLUDE_DIR=/build/strix-trellis-a345/include 2>&1 | tee "/logs/$HOST-engine-cmake.log"
+CLANG="$SDK/lib/llvm/bin/amdclang++"
+case "$CHECK" in
+  "") flags=(-DCMAKE_CXX_FLAGS="-D_GLIBCXX_ASSERTIONS" -DCMAKE_HIP_FLAGS="-Xarch_host -D_GLIBCXX_ASSERTIONS") ;;
+  memory)   # accesses outside of memory blocks, use after free, undefined behaviour; a copy of zero bytes from an empty address is allowed
+    san="-fsanitize=address,undefined -fno-sanitize=nonnull-attribute -fno-omit-frame-pointer"
+    flags=(-DCMAKE_CXX_COMPILER="$CLANG" -DCMAKE_CXX_FLAGS="$san -g1 -D_GLIBCXX_ASSERTIONS"
+      -DCMAKE_HIP_FLAGS="$san -fno-gpu-sanitize -Xarch_host -g1 -Xarch_host -D_GLIBCXX_ASSERTIONS"
+      -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined") ;;
+  threads)   # two threads that use the same data without a rule; the loading code is left out, it would take far too long
+    { echo '[thread]'; printf 'mainfile:*%s*\n' rot_lut weight prepared gguf pack _load dequant content_hash sha256; } > /tmp/ignore.txt
+    cmp -s /tmp/ignore.txt build/ignore.txt || cp /tmp/ignore.txt build/ignore.txt   # a newer file would rebuild everything
+    san="-fsanitize=thread -fsanitize-ignorelist=$PWD/build/ignore.txt -fno-omit-frame-pointer"
+    flags=(-DCMAKE_CXX_COMPILER="$CLANG" -DCMAKE_CXX_FLAGS="$san -g1" -DCMAKE_HIP_FLAGS="$san -fno-gpu-sanitize -Xarch_host -g1"
+      -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread") ;;
+esac
+# Warnings stay warnings: the compiler (GCC 13) sees buffer overflows that are not there as soon as C++'s own checks are on.
+configure() {
+  cmake -S . -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DSTRIX_WARNINGS_AS_ERRORS=OFF \
+    -DCMAKE_HIP_COMPILER="$SDK/lib/llvm/bin/amdclang++" \
+    -DCMAKE_HIP_ARCHITECTURES=gfx1151 \
+    -DCMAKE_PREFIX_PATH="$SDK" \
+    -DSTRIX_ENABLE_HIP_RUNTIME=ON \
+    -DSTRIX_USE_OPENSSL_SHA256=ON \
+    -DSTRIX_FAMILY_DEEPSEEK41=ON \
+    -DBUILD_TESTING=OFF \
+    -DSTRIX_HIPBLASLT_LIBRARY=/nonexistent/hipblaslt-disabled \
+    -DSTRIX_USE_RDMA_TRANSPORT=OFF \
+    -DSTRIX_FAMILY_MINIMAX=OFF \
+    -DSTRIX_DS41_TRELLIS=ON \
+    -DSTRIX_DS41_TRELLIS_API=dense_r1 \
+    -DSTRIX_DS41_TRELLIS_LIBRARY="/build/strix-trellis-a345/$TRELLIS_LIB" \
+    -DSTRIX_DS41_TRELLIS_INCLUDE_DIR=/build/strix-trellis-a345/include "${flags[@]}" "$@" 2>&1 | tee "/logs/$LOG-cmake.log"
+}
 # shellcheck disable=SC2086  # TARGETS is a space separated list on purpose
-ninja -C build -j "$JOBS" $TARGETS 2>&1 | tee -a "/logs/$HOST-engine-build.log"
+build() { ninja -C build -j "$JOBS" $TARGETS 2>&1 | tee build/last-build.log | tee -a "/logs/$LOG-build.log"; }
+
+if [ "$TARGETS" = strix-deepseek41-serve ]; then
+  configure -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=/needed/files.cmake -DDS41_NEEDED_FILES=/needed/files.txt
+else
+  configure -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=
+fi
+if ! build; then
+  grep -q "undefined symbol" build/last-build.log || { echo "FAIL: build error, see above"; exit 1; }
+  echo "==> the list of needed files does not fit this engine version: building everything"
+  configure -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=
+  build
+  # Which files did the linker take? The new list, for files/ds41-needed-files.txt of the role. The linker names them
+  # without their folder, so two files with the same name in one library are both on the list. That does no harm.
+  python3 - > build/ds41-needed-files.txt <<'PY'
+import re, subprocess
+plan = open("build/build.ninja").read().replace("$\n", "")
+members = {m[1].strip(): m[2].split() for m in re.finditer(r"^build (lib[^:\n]+\.a): \S+ ([^|\n]*)", plan, re.M)}
+link = subprocess.run(["ninja", "-C", "build", "-t", "commands", "strix-deepseek41-serve"], capture_output=True, text=True).stdout.strip().split("\n")[-1]
+trace = subprocess.run(link.replace("-o strix-deepseek41-serve", "-Wl,--trace -o /tmp/traced"), shell=True, cwd="build", capture_output=True, text=True).stdout
+used = set()
+for library, name in re.findall(r"^(lib\S+\.a)\((.+\.o)\)$", trace, re.M):
+    used |= {o for o in members[library] if o.endswith("/" + name)}
+for o in sorted(used):
+    print(*re.fullmatch(r"CMakeFiles/(.+?)\.dir/(.+)\.o", o).groups())
+PY
+  echo "==> new list: $(wc -l < build/ds41-needed-files.txt) files, in build/ds41-needed-files.txt. Copy it to the role"
+fi
 
 echo "==> hipBLASLt (aborts at HIP init on this image) and libibverbs (RDMA, unused) must not be linked"
 for b in $TARGETS; do
@@ -107,15 +179,18 @@ for b in $TARGETS; do
 done
 echo "ok: no binary needs hipBLASLt or libibverbs"
 
-# Provenance next to the binaries; compare the sha256 lines between the two boxes.
-{
-  echo "built $(date -u +%FT%TZ) on $HOST, -j$JOBS"
-  echo "engine $ENGINE_SHA"
-  echo "trellis $TRELLIS_SHA"
-  (cd build && sha256sum $TARGETS)
-} > build/BUILD-RECEIPT
-cat build/BUILD-RECEIPT
-./build/strix-deepseek41-serve --help 2>&1 | head -3
+# Provenance next to the server; compare the sha256 line between the two boxes.
+if [ "$TARGETS" = strix-deepseek41-serve ]; then
+  {
+    echo "built $(date -u +%FT%TZ) on $HOST, -j$JOBS${CHECK:+, $CHECK checker}"
+    echo "engine $ENGINE_SHA"
+    echo "patch $PATCH_SHA"
+    echo "trellis $TRELLIS_SHA"
+    (cd build && sha256sum $TARGETS)
+  } > build/BUILD-RECEIPT
+  cat build/BUILD-RECEIPT
+  [ -n "$CHECK" ] || ./build/strix-deepseek41-serve --help 2>&1 | head -3
+fi
 echo STRIX-DS41-BUILD-OK
 INNER
-echo "==> [$HOST] build OK; artifacts under $ENGINE/build (BUILD-RECEIPT), logs under $LOGS"
+echo "==> [$HOST] build OK; artifacts under $ENGINE/$BUILD, logs under $LOGS"
