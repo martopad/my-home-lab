@@ -1,7 +1,7 @@
 ---
 # The IoT network (routeros_iot_enabled): schema and policy in defaults/main.yaml. Imported inside main.yaml's block,
-# so the API connection settings apply. Order: network, DHCP, filter rules, jumps, and the Wi-Fi last, so the SSID
-# only appears once everything behind it is in place.
+# so the API connection settings apply, and after filter.yaml, which makes the IOT list and its rules. Order: network,
+# DHCP, and the Wi-Fi last, so the SSID only appears once everything behind it is in place.
 
 - name: IoT settings are complete
   ansible.builtin.assert:
@@ -23,15 +23,6 @@
     path: interface bridge
     data:
       - name: "{{ routeros_iot_bridge }}"
-        comment: "{{ routeros_managed_prefix }}iot"
-    handle_absent_entries: ignore
-    handle_entries_content: ignore
-
-- name: IoT interface list
-  community.routeros.api_modify:
-    path: interface list
-    data:
-      - name: "{{ routeros_iot_list }}"
         comment: "{{ routeros_managed_prefix }}iot"
     handle_absent_entries: ignore
     handle_entries_content: ignore
@@ -88,95 +79,6 @@
         comment: "{{ routeros_managed_prefix }}iot"
     handle_absent_entries: ignore
     handle_entries_content: ignore
-
-# Every rule of the managed chains is listed here, in order; anything else found in them is removed.
-- name: Firewall filter rules of the managed chains
-  community.routeros.api_modify:
-    path: ip firewall filter
-    data:
-      - chain: "{{ routeros_firewall_chains.input.target }}"
-        action: accept
-        protocol: udp
-        dst-port: "53,67"
-        in-interface-list: "{{ routeros_iot_list }}"
-        comment: "{{ routeros_managed_prefix }}iot: DNS and DHCP to the router"
-      - chain: "{{ routeros_firewall_chains.input.target }}"
-        action: accept
-        protocol: tcp
-        dst-port: "53"
-        in-interface-list: "{{ routeros_iot_list }}"
-        comment: "{{ routeros_managed_prefix }}iot: DNS over TCP to the router"
-      - chain: "{{ routeros_firewall_chains.forward.target }}"
-        action: accept
-        in-interface-list: "{{ routeros_iot_list }}"
-        out-interface-list: "{{ routeros_wan_list }}"
-        comment: "{{ routeros_managed_prefix }}iot: to the internet"
-      - chain: "{{ routeros_firewall_chains.forward.target }}"
-        action: accept
-        in-interface-list: "{{ routeros_lan_list }}"
-        out-interface-list: "{{ routeros_iot_list }}"
-        comment: "{{ routeros_managed_prefix }}iot: the LAN may reach the IoT devices"
-      - chain: "{{ routeros_firewall_chains.forward.target }}"
-        action: drop
-        in-interface-list: "{{ routeros_iot_list }}"
-        comment: "{{ routeros_managed_prefix }}iot: nowhere else (the LAN)"
-    handle_absent_entries: remove
-    handle_entries_content: remove
-    ensure_order: true
-    restrict:
-      - field: chain
-        values: "{{ routeros_firewall_chains.values() | map(attribute='target') | list }}"
-
-# api_modify appends new rules at the end of the list, and the input chain must reach its managed chain before the
-# defconf drop. So the jumps are added once with place-before, then only checked: one that has moved fails the run.
-- name: Firewall filter, in order
-  community.routeros.api_info:
-    path: ip firewall filter
-  register: routeros_filter
-
-- name: Each jump sits ahead of its defconf drop
-  ansible.builtin.assert:
-    that:
-      - item.value.before in _comments
-      - _jump not in _comments or _comments.index(_jump) < _comments.index(item.value.before)
-    quiet: true
-    fail_msg: >-
-      The {{ item.key }} rule '{{ _jump }}' must come before '{{ item.value.before }}' (or that defconf rule is gone).
-      Move it on the router: /ip firewall filter move [find comment="{{ _jump }}"]
-      destination=[find comment="{{ item.value.before }}"]
-  loop: "{{ routeros_firewall_chains | dict2items }}"
-  loop_control:
-    label: "{{ item.key }}"
-  vars:
-    _comments: "{{ routeros_filter.result | map(attribute='comment', default='') | list }}"
-    _jump: "{{ routeros_managed_prefix }}jump-{{ item.value.target }}"
-
-- name: Jumps into the managed chains (would be added)
-  ansible.builtin.debug:
-    msg: "add chain={{ item.key }} action=jump jump-target={{ item.value.target }} before '{{ item.value.before }}'"
-  changed_when: true
-  when: ansible_check_mode and _jump not in _comments
-  loop: "{{ routeros_firewall_chains | dict2items }}"
-  loop_control:
-    label: "{{ item.key }}"
-  vars:
-    _comments: "{{ routeros_filter.result | map(attribute='comment', default='') | list }}"
-    _jump: "{{ routeros_managed_prefix }}jump-{{ item.value.target }}"
-
-- name: Jumps into the managed chains
-  community.routeros.api:
-    path: ip firewall filter
-    add: >-
-      chain={{ item.key }} action=jump jump-target={{ item.value.target }} comment={{ _jump }}
-      place-before={{ (routeros_filter.result | selectattr('comment', 'defined')
-                       | selectattr('comment', 'equalto', item.value.before) | first)['.id'] }}
-  when: not ansible_check_mode and _jump not in _comments
-  loop: "{{ routeros_firewall_chains | dict2items }}"
-  loop_control:
-    label: "{{ item.key }}"
-  vars:
-    _comments: "{{ routeros_filter.result | map(attribute='comment', default='') | list }}"
-    _jump: "{{ routeros_managed_prefix }}jump-{{ item.value.target }}"
 
 - name: Wi-Fi interfaces
   community.routeros.api_info:

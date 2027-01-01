@@ -70,6 +70,30 @@ routeros_iot_set_passphrase: false
 # false: IoT devices see each other on the IoT network (hubs, casting groups); true: each one sees only the router.
 routeros_iot_client_isolation: false
 
+# DMZ: a network of their own for machines that face the internet, on Ethernet ports taken out of the LAN bridge. It is
+# built for the day one of them is broken into, so nothing there can open a connection into the house:
+#   DMZ -> internet: routeros_dmz_egress and ping only     LAN -> DMZ: yes (replies come back as established)
+#   DMZ -> LAN, IoT: no (logged with prefix dmz-drop)      DMZ -> router: DHCP and ping, no DNS (it gets public resolvers)
+#   internet -> DMZ: nothing, until routeros_port_forwards names a port
+# Turning routeros_dmz_enabled off afterwards only removes the machines' names: the port stays in the DMZ, behind its rules.
+routeros_dmz_enabled: false
+routeros_dmz_ports: []                   # [ether5]; everything plugged into these ports is in the DMZ
+routeros_dmz_address: ""                 # the router on the DMZ, with prefix: 198.18.1.1/24
+routeros_dmz_network: ""                 # 198.18.1.0/24
+# The machines: each one gets its address by DHCP and the name NAME.routeros_dns_domain (when that is set). There is no
+# address pool, so a machine that is not listed here gets no address.
+#   - { name: web, mac-address: "aa:bb:cc:dd:ee:ff", address: 198.18.1.10 }
+routeros_dmz_hosts: []
+routeros_dmz_dns: [9.9.9.9, 1.1.1.1]
+# Destination ports the DMZ may open on the internet: DNS, HTTP(S) and NTP. What is missing on purpose is what a hijacked
+# server is used for (mail, ssh to others, UDP floods). Add a port when a service needs it (cloudflared: 7844, both).
+routeros_dmz_egress:
+  tcp: [53, 80, 443]
+  udp: [53, 123]
+routeros_dmz_name: dmz                   # the DHCP server
+routeros_dmz_bridge: bridge-dmz
+routeros_dmz_list: DMZ
+
 # The firewall filter chains the role owns completely (every rule in them is the role's) and the defconf rules
 # their jumps are placed before.
 routeros_firewall_chains:

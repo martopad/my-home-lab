@@ -12,7 +12,9 @@ What the role manages (schema in `ansible/roles/routeros/defaults/main.yaml`, da
 | Port forwards (dst-nat from the WAN list) | `routeros_port_forwards` | the role owns the NAT rules whose comment starts with `managed:`: unlisted ones are removed; other NAT rules (defconf masquerade, hand-made ones) are never touched |
 | DNS names of the lab's hosts | `routeros_dns_domain`, `routeros_dns_records`, `routeros_lan_network` | the role owns the static DNS entries whose comment starts with `managed:`: unlisted ones are removed; the defconf `router.lan` is never touched. It also sets the search domain on the LAN's DHCP network |
 | Main Wi-Fi name | `routeros_wifi_ssid` | the SSID of the radio interfaces; their passphrase stays hand-made |
-| IoT network | `routeros_iot_*` | bridge, interface list, address, pool, DHCP server and virtual AP are added or updated, never removed; the filter chains `managed-input` and `managed-forward` belong to the role completely |
+| IoT network | `routeros_iot_*` | bridge, interface list, address, pool, DHCP server and virtual AP are added or updated, never removed |
+| DMZ, for machines that face the internet | `routeros_dmz_*` | bridge, interface list, address, DHCP server, leases and the ports' bridge are added or updated, never removed |
+| Firewall rules of those two networks | `routeros_firewall_chains` | the filter chains `managed-input` and `managed-forward` belong to the role completely |
 
 Anything else on the router (the defconf firewall, services, users, Wi-Fi passphrases) is configured by hand.
 
@@ -60,7 +62,40 @@ unaffected; for local discovery RouterOS can repeat mDNS (`/ip dns set mdns-repe
 managed by the role).
 
 Turning `routeros_iot_enabled` off later removes nothing: delete the objects whose comment starts with `managed:iot`
-and the two `managed:jump-` rules by hand.
+by hand, the interface list last. As long as that list exists the role keeps the network's rules, because without them
+its devices would reach the LAN. The two `managed:jump-` rules also serve the DMZ.
+
+## The DMZ
+
+Machines that face the internet sit on Ethernet ports of their own (`routeros_dmz_ports`), on their own bridge and
+subnet. The rules assume that one of them gets broken into one day:
+
+| From → to | |
+|---|---|
+| DMZ → internet | the ports in `routeros_dmz_egress` (DNS, HTTP, HTTPS, NTP) and ping, only from a DMZ address |
+| DMZ → LAN, IoT | dropped, and logged on the router with the prefix `dmz-drop` |
+| DMZ → the router | DHCP and ping: no logins, and no DNS (the machines get public resolvers, `routeros_dmz_dns`) |
+| LAN → DMZ | allowed (replies come back as established); the LAN address is not rewritten, so a host firewall there can name the desktop |
+| IoT → DMZ | dropped |
+| internet → DMZ | nothing, until `routeros_port_forwards` names a port and a DMZ address |
+
+- `routeros_dmz_hosts` lists the machines. Each gets its address by DHCP and the name `NAME.lan`. There is no address
+  pool: a machine that is not listed gets no address.
+- A `dmz-drop` line is worth a look: nothing in the DMZ should be trying to reach the house.
+  `/log print where message~"dmz-drop"`
+- A service that needs another port to the internet (cloudflared: 7844) gets it added to `routeros_dmz_egress`. `emerge
+  --sync` works over HTTPS (role `portage_gentoo_git`), not over rsync.
+- The DMZ has no IPv6: the defconf IPv6 rules drop what does not come from the LAN. They let ICMPv6, IKE and IPsec
+  through between any two networks, so add DMZ rules there before turning IPv6 on.
+
+**Turning it on.** In the site-config, set `routeros_dmz_enabled: true` and the machine's `ansible_host` to its DMZ
+address, in the same step: the role stops before changing anything when an address is outside the DMZ. Run the play. A
+machine that is already on the port keeps its old address until its link drops: unplug and replug the cable. Then change
+its `HostName` in `~/.ssh/config`; the host key is the same one.
+
+**Giving a port back to the LAN.** Take it out of `routeros_dmz_ports` (turn `routeros_dmz_enabled` off when it is the only
+one; by itself that only removes the machines' names), then move it by hand:
+`/interface bridge port set [find interface=ether5] bridge=bridge comment=defconf`
 
 ## Run it
 

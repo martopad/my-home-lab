@@ -26,6 +26,22 @@
           (my-home-lab-site-config); see docs/router.md.
       no_log: true
 
+    - name: DMZ settings are complete (checked before anything changes)
+      ansible.builtin.assert:
+        that:
+          - routeros_dmz_ports | length > 0
+          - routeros_dmz_address is search('^[0-9.]+/[0-9]+$')
+          - routeros_dmz_network is search('^[0-9.]+/[0-9]+$')
+          - routeros_dmz_address.split('/')[0] is ansible.utils.in_network routeros_dmz_network
+          - routeros_dmz_hosts | rejectattr('address', 'ansible.utils.in_network', routeros_dmz_network) | length == 0
+          - routeros_dmz_hosts | map(attribute='mac-address') | select('search', '^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$') | length == routeros_dmz_hosts | length
+        quiet: true
+        fail_msg: >-
+          Set routeros_dmz_ports, routeros_dmz_address and routeros_dmz_network in the router's host_vars, and give every
+          machine in routeros_dmz_hosts a name, a mac-address and an address inside {{ routeros_dmz_network }} (now:
+          {{ routeros_dmz_hosts | map(attribute='address') | join(', ') }}); see defaults/main.yaml.
+      when: routeros_dmz_enabled | bool
+
     - name: The router answers (installed RouterOS version)
       community.routeros.api_info:
         path: system package update
@@ -75,10 +91,22 @@
     - name: DNS names of the lab's hosts
       ansible.builtin.import_tasks: dns.yaml
       when: routeros_dns_domain | length > 0
+      vars:
+        _dmz_hosts: "{{ routeros_dmz_hosts if routeros_dmz_enabled | bool else [] }}"
+        _records: "{{ routeros_dns_records + _dmz_hosts }}"
+        _leases: "{{ routeros_dhcp_leases + _dmz_hosts }}"
+
+    - name: Firewall filter of the IoT network and the DMZ
+      ansible.builtin.import_tasks: filter.yaml
+      when: routeros_iot_enabled | bool or routeros_dmz_enabled | bool
 
     - name: IoT network
       ansible.builtin.import_tasks: iot.yaml
       when: routeros_iot_enabled | bool
+
+    - name: DMZ
+      ansible.builtin.import_tasks: dmz.yaml
+      when: routeros_dmz_enabled | bool
 
     # Renaming the SSID restarts the radios: every Wi-Fi client of the main network drops and must join the new name.
     - name: Main Wi-Fi SSID

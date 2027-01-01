@@ -1,16 +1,16 @@
 ---
 # DNS names of the lab's hosts (routeros_dns_domain set): schema and ownership in defaults/main.yaml. Imported inside
-# main.yaml's block, so the API connection settings apply. The records come first, the search domain after them, so a
-# client that learns the domain finds the names already there.
+# main.yaml's block, so the API connection settings apply; its `vars` add the DMZ's machines to the records. The records
+# come first, the search domain after them, so a client that learns the domain finds the names already there.
 
 - name: DNS settings are complete
   ansible.builtin.assert:
     that:
       - routeros_dns_domain is search('^[a-z0-9-]+(\.[a-z0-9-]+)*$')
       - routeros_lan_network is search('^[0-9.]+/[0-9]+$')
-      - routeros_dns_records | map(attribute='name') | select('search', '^[a-z0-9-]+$') | list | length == routeros_dns_records | length
-      - routeros_dns_records | map(attribute='name') | unique | list | length == routeros_dns_records | length
-      - routeros_dns_records | map(attribute='address') | difference(routeros_dhcp_leases | map(attribute='address') | list) | length == 0
+      - _records | map(attribute='name') | select('search', '^[a-z0-9-]+$') | list | length == _records | length
+      - _records | map(attribute='name') | unique | list | length == _records | length
+      - _records | map(attribute='address') | difference(_leases | map(attribute='address') | list) | length == 0
     quiet: true
     fail_msg: >-
       Set routeros_dns_domain (lower case, for example lan) and routeros_lan_network (192.0.2.0/24); give every record of
@@ -30,7 +30,7 @@
   vars:
     routeros_dns_entries: >-
       {%- set out = [] -%}
-      {%- for r in routeros_dns_records -%}
+      {%- for r in _records -%}
       {%- set _ = out.append({
             'name': r.name ~ '.' ~ routeros_dns_domain, 'type': 'A', 'address': r.address,
             'ttl': routeros_dns_ttl, 'comment': routeros_managed_prefix ~ 'dns'}) -%}

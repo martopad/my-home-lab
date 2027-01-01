@@ -1,0 +1,87 @@
+---
+# The DMZ (routeros_dmz_enabled): schema and policy in defaults/main.yaml. Imported inside main.yaml's block, so the API
+# connection settings apply, and after filter.yaml, which makes the DMZ list and its rules. main.yaml checks the settings
+# before it changes anything. Order: network, DHCP, and the ports last, so a machine only lands in the DMZ once everything
+# behind it is in place.
+
+- name: DMZ bridge
+  community.routeros.api_modify:
+    path: interface bridge
+    data:
+      - name: "{{ routeros_dmz_bridge }}"
+        comment: "{{ routeros_managed_prefix }}dmz"
+    handle_absent_entries: ignore
+    handle_entries_content: ignore
+
+- name: The DMZ bridge is in the DMZ list
+  community.routeros.api_modify:
+    path: interface list member
+    data:
+      - list: "{{ routeros_dmz_list }}"
+        interface: "{{ routeros_dmz_bridge }}"
+        comment: "{{ routeros_managed_prefix }}dmz"
+    handle_absent_entries: ignore
+    handle_entries_content: ignore
+
+- name: The router's DMZ address
+  community.routeros.api_modify:
+    path: ip address
+    data:
+      - address: "{{ routeros_dmz_address }}"
+        interface: "{{ routeros_dmz_bridge }}"
+        comment: "{{ routeros_managed_prefix }}dmz"
+    handle_absent_entries: ignore
+    handle_entries_content: ignore
+
+- name: DMZ DHCP network (the router is the gateway; DNS comes from public resolvers)
+  community.routeros.api_modify:
+    path: ip dhcp-server network
+    data:
+      - address: "{{ routeros_dmz_network }}"
+        gateway: "{{ routeros_dmz_address.split('/')[0] }}"
+        dns-server: "{{ routeros_dmz_dns | join(',') }}"
+        comment: "{{ routeros_managed_prefix }}dmz"
+    handle_absent_entries: ignore
+    handle_entries_content: ignore
+
+- name: DMZ DHCP server (listed machines only)
+  community.routeros.api_modify:
+    path: ip dhcp-server
+    data:
+      - name: "{{ routeros_dmz_name }}"
+        interface: "{{ routeros_dmz_bridge }}"
+        address-pool: static-only
+        disabled: false
+        comment: "{{ routeros_managed_prefix }}dmz"
+    handle_absent_entries: ignore
+    handle_entries_content: ignore
+
+- name: DMZ machines
+  community.routeros.api_modify:
+    path: ip dhcp-server lease
+    data: "{{ routeros_dmz_leases }}"
+    handle_absent_entries: ignore
+    handle_entries_content: ignore
+  vars:
+    routeros_dmz_leases: >-
+      {%- set out = [] -%}
+      {%- for h in routeros_dmz_hosts -%}
+      {%- set _ = out.append({'mac-address': h['mac-address'] | upper, 'address': h.address,
+                              'server': routeros_dmz_name, 'comment': h.name}) -%}
+      {%- endfor -%}
+      {{ out }}
+
+# A machine that is already on the port keeps its LAN address until its link drops (see docs/router.md).
+- name: DMZ ports leave the LAN bridge
+  community.routeros.api_modify:
+    path: interface bridge port
+    data: "{{ routeros_dmz_bridge_ports }}"
+    handle_absent_entries: ignore
+    handle_entries_content: ignore
+  vars:
+    routeros_dmz_bridge_ports: >-
+      {%- set out = [] -%}
+      {%- for p in routeros_dmz_ports -%}
+      {%- set _ = out.append({'interface': p, 'bridge': routeros_dmz_bridge, 'comment': routeros_managed_prefix ~ 'dmz'}) -%}
+      {%- endfor -%}
+      {{ out }}
