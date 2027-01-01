@@ -38,10 +38,11 @@ routeros_dns_records:
   - { name: m5ai02, address: "{{ hostvars['m5ai02'].ansible_host }}" }
 
 # Port forwards from the internet. qBittorrent's listening port (Session\Port; the desktop's firewall opens the same
-# port in host_vars/desktop.yaml): peers connect in over TCP and UDP (uTP, DHT).
+# port in host_vars/desktop.yaml): peers connect in over TCP and UDP (uTP, DHT). They go to the desktop's wired address: it
+# has been on the cable, with its Wi-Fi off, since 2026-12-30. On Wi-Fi only, this would be lab_desktop_ips[1].
 routeros_port_forwards:
-  - { name: qbittorrent-tcp, proto: tcp, port: 36896, to: 192.0.2.40 }
-  - { name: qbittorrent-udp, proto: udp, port: 36896, to: 192.0.2.40 }
+  - { name: qbittorrent-tcp, proto: tcp, port: 36896, to: "{{ lab_desktop_ips[0] }}" }
+  - { name: qbittorrent-udp, proto: udp, port: 36896, to: "{{ lab_desktop_ips[0] }}" }
 
 # Main Wi-Fi name (both radios). Its passphrase is set by hand on the router and not managed.
 routeros_wifi_ssid: example-ssid
